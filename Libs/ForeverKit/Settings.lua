@@ -73,11 +73,11 @@ local SUITE_SIZE, REST = 24, 0.8 -- a switcher button in the nav's foot; how bri
 local MAX_HITS = 60
 local POWER_ICON, POWER_BOX = 14, 30 -- a heading's power button: the icon drawn, and the square that takes the click
 local HEAD_ICON = 16 -- an addon's icon beside its heading, in a window that lists several addons
--- Font sizes, close to EllesmereUI's scale (sandy 2026-12-06: ours read too large).
+-- Font sizes, close to EllesmereUI's scale (ours read too large).
 local F = { title = 18, subtitle = 11, nav = 12, heading = 12, label = 12, note = 10, section = 10, button = 11 }
 
--- Colors: night violet and gold, the palette TransmuteReminder's window was first drawn in (sandy
--- 2026-12-16: every addon's window looks like that one). Cool and nearly black, so the painted
+-- Colors: night violet and gold, the palette TransmuteReminder's window was first drawn in
+-- (every addon's window looks like that one). Cool and nearly black, so the painted
 -- banners and the gold stand out. accent is each addon's to use for its own marks; the kit's own
 -- controls are gold.
 -- The table an older copy of the kit made is kept and refilled: an addon that loaded before this
@@ -1623,7 +1623,7 @@ end
 function Window:PowerButton(nav, def)
 	local C = theme
 	local b = CreateFrame("Button", nil, nav)
-	-- A small icon in a click box as tall as the heading row (sandy: easy to hit, quiet to look at).
+	-- A small icon in a click box as tall as the heading row (easy to hit, quiet to look at).
 	b:SetSize(POWER_BOX, POWER_BOX)
 	b:SetFrameLevel((nav:GetFrameLevel() or 1) + 5) -- over the heading's own click area
 	local icon = b:CreateTexture(nil, "ARTWORK")
@@ -1749,7 +1749,7 @@ function Window:CreateNav()
 	nav:SetPoint("TOPLEFT", 0, -self.headerH)
 	nav:SetPoint("BOTTOMLEFT")
 	nav:SetWidth(NAV_W)
-	Tex(nav, { 0, 0, 0, 0.25 }):SetAllPoints() -- no edge line: sandy wants a smooth join
+	Tex(nav, { 0, 0, 0, 0.25 }):SetAllPoints() -- no edge line, for a smooth join
 	local top = self.noSearch and 0 or self:CreateSearch(nav)
 	local foot = self:CreateNavFoot(nav)
 	local scroll = CreateFrame("ScrollFrame", nil, nav)
@@ -1859,7 +1859,7 @@ function Window:LayoutNav()
 	-- A window that lists several addons: the host's pages, and the open guest's under its heading.
 	local openGroup = self.folding and self:OpenGroup() or nil
 	local y, used, group = 4, 0, nil
-	-- The window's first heading is the addon you are in (sandy 2026-12-16): with a power button
+	-- The window's first heading is the addon you are in: with a power button
 	-- it goes under everything else, name beside the button; without one it is not shown at all.
 	-- In a window that lists several addons the host's pages always show, and each guest's
 	-- heading follows below them, with its pages under it while it is the open one. Later
@@ -2496,8 +2496,8 @@ function Window:AdoptGuests()
 	end
 end
 
--- Addons that get no icon at the foot of the other addons' menus yet (sandy 2026-12-16:
--- PanicProtocol is not ready to be shown there). Take a name out to bring its icon back.
+-- Addons that get no icon at the foot of the other addons' menus yet
+-- (PanicProtocol is not ready to be shown there). Take a name out to bring its icon back.
 local NOT_YET = { PanicProtocol = true }
 
 -- Closes this window and opens another addon's in the same spot.
@@ -2596,7 +2596,7 @@ function Window:CreateFooter()
 	footer:SetPoint("BOTTOMLEFT", NAV_W, 0)
 	footer:SetPoint("BOTTOMRIGHT")
 	footer:SetHeight(FOOTER_H)
-	-- Quiet words, "Test | Close", with no line over them (sandy's footer style).
+	-- Quiet words, "Test | Close", with no line over them (the family's footer style).
 	local last = TextLink(footer, Kit.L["Close"], function()
 		win:Hide()
 	end)
