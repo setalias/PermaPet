@@ -6,6 +6,7 @@
 - Favorite pet can be picked in any mode: picking one switches to "My favorite" (it was greyed out unless that mode was on).
 - "My one favorite" is now "My favorite". Choosing it with no favorite yet makes your current pet the favorite.
 - "Random from my journal favorites" is now "Random from pet journal favorites".
+- Simpler Pet page: the mode row is called "Pet", and your picks moved onto it (listed under Pet in the menu) instead of a page of their own.
 
 ## 1.0.0
 

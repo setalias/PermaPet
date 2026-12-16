@@ -150,10 +150,10 @@ local function Refresh()
 	end
 end
 
--- The Pet page: which pet, what comes back now, and the buttons.
+-- The Pet page: which pet, what comes back now, the buttons, and the picks for "Random from my picks".
 local function BuildPet(page)
 	page:Section(L["Which pet"])
-	page:Dropdown(L["Keep out"], L["Which pet comes back after a login, death, zone change, mount or flight."],
+	page:Dropdown(L["Pet"], L["Which pet comes back after a login, death, zone change, mount or flight."],
 		ModeChoices, function()
 			return ns.char.mode
 		end, function(v)
@@ -169,7 +169,7 @@ local function BuildPet(page)
 			Refresh()
 		end)
 	-- Always open: picking a favorite also switches the mode to it, so it never looks stuck.
-	page:Dropdown(L["Favorite pet"], L["Picking one switches Keep out to My favorite."], PetChoices, function()
+	page:Dropdown(L["Favorite pet"], L["Picking one switches to My favorite."], PetChoices, function()
 		return ns.char.favorite
 	end, function(v)
 		local pet = ns.Pets.Info(v)
@@ -182,7 +182,6 @@ local function BuildPet(page)
 		ns.Keeper.Changed()
 		Refresh()
 	end, L["No pets yet"])
-	page:Text(page:PageLink("picks", L["Choose your picks"]) .. "  " .. L["for Random from my picks."])
 	page:Section(L["Right now"])
 	local status = page:Text("", 12, Kit.COLORS.text)
 	status.refresh = function()
@@ -207,10 +206,7 @@ local function BuildPet(page)
 		ns.db.minimapHide = not v
 		Settings.UpdateMinimap()
 	end)
-end
-
--- The Picks page: tick the pets "Random from my picks" chooses from.
-local function BuildPicks(page)
+	-- Last, as it is long: it shows in the nav under Pet with the page's other sections.
 	page:Section(L["My picks"])
 	page:Text(L["Tick the pets to pick from. With none ticked, all your pets are in."])
 	page:Buttons({
@@ -273,9 +269,7 @@ local PAGES = {
 			ns.SetEnabled(on)
 		end,
 	} },
-	{ key = "pet", label = L["Pet"], subtitle = L["Your companion, always at your side."], build = BuildPet },
-	{ key = "picks", label = L["Picks"], subtitle = L["The few pets to pick from."], build = BuildPicks,
-		reset = false },
+	{ key = "pet", label = L["Pet"], build = BuildPet, aliases = { "picks" } },
 	{ key = "when", label = L["When"], subtitle = L["When it holds back, and new pets now and then."],
 		build = BuildWhen },
 	{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
