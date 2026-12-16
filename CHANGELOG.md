@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 1.0.1
 
 - Fixed a "Binding header PERMANENTPET was attempted to be loaded more than once" warning at login.
