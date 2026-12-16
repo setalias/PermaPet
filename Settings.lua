@@ -13,8 +13,8 @@ ns.Settings = Settings
 local BANNER_W, BANNER_H = 760, 256
 
 BINDING_HEADER_PERMAPET = "PermaPet"
-BINDING_NAME_PERMANENTPET_NEXT = L["Summon another pet"]
-BINDING_NAME_PERMANENTPET_TOGGLE = L["Keep pets out on or off"]
+BINDING_NAME_PERMAPET_NEXT = L["Summon another pet"]
+BINDING_NAME_PERMAPET_TOGGLE = L["Keep pets out on or off"]
 
 local RANDOM = { all = true, picks = true, starred = true }
 
@@ -151,7 +151,35 @@ local function Refresh()
 	end
 end
 
--- The Pet page: which pet, what comes back now, the buttons, and the picks for "Random from my picks".
+-- The When section of the Pet page: what stops it, and new pets on a timer.
+local function AddWhen(page)
+	page:Section(L["When"], L["never in combat"])
+	page:Toggle("respectDismiss", L["Respect a pet I put away"],
+		L["It stays away until you change zones or summon one."])
+	page:Toggle("hideStealth", L["Hide my pet while I'm stealthed"], L["It comes back when you step out."])
+	page:Toggle("skipPvP", L["Not in battlegrounds or arenas"])
+	page:Toggle("skipInstance", L["Not in dungeons or raids"])
+	local function Random()
+		return RANDOM[ns.char.mode] == true
+	end
+	page:Cycler(L["New pet every"], nil, function()
+		return {
+			{ 0, L["Never"] },
+			{ 10, L["10 minutes"] },
+			{ 30, L["30 minutes"] },
+			{ 60, L["1 hour"] },
+		}
+	end, function()
+		return ns.char.rotate
+	end, function(v)
+		ns.char.rotate = v
+		ns.Keeper.state.lastNew = 0
+	end, 140, Random)
+	page:Toggle("newOnZone", L["New pet in each new zone"], nil, nil, Random)
+end
+
+-- The Pet page: which pet, what comes back now, the buttons, the picks for "Random from my picks",
+-- and when it holds back.
 local function BuildPet(page)
 	page:Section(L["Which pet"])
 	page:Dropdown(L["Pet"], L["Which pet comes back after a login, death, zone change, mount or flight."],
@@ -216,6 +244,7 @@ local function BuildPet(page)
 		end },
 	})
 	PicksList(page)
+	AddWhen(page)
 	page:Section(L["Minimap"])
 	page:Check(L["Show the minimap button"], nil, function()
 		return not ns.db.minimapHide
@@ -223,34 +252,6 @@ local function BuildPet(page)
 		ns.db.minimapHide = not v
 		Settings.UpdateMinimap()
 	end)
-end
-
--- The When page: what stops it, and new pets on a timer.
-local function BuildWhen(page)
-	page:Section(L["Hold back"], L["never in combat"])
-	page:Toggle("respectDismiss", L["Respect a pet I put away"],
-		L["It stays away until you change zones or summon one."])
-	page:Toggle("hideStealth", L["Hide my pet while I'm stealthed"], L["It comes back when you step out."])
-	page:Toggle("skipPvP", L["Not in battlegrounds or arenas"])
-	page:Toggle("skipInstance", L["Not in dungeons or raids"])
-	local function Random()
-		return RANDOM[ns.char.mode] == true
-	end
-	page:Section(L["Variety"], L["random modes only"])
-	page:Cycler(L["New pet every"], nil, function()
-		return {
-			{ 0, L["Never"] },
-			{ 10, L["10 minutes"] },
-			{ 30, L["30 minutes"] },
-			{ 60, L["1 hour"] },
-		}
-	end, function()
-		return ns.char.rotate
-	end, function(v)
-		ns.char.rotate = v
-		ns.Keeper.state.lastNew = 0
-	end, 140, Random)
-	page:Toggle("newOnZone", L["New pet in each new zone"], nil, nil, Random)
 end
 
 -- The Commands page.
@@ -270,9 +271,7 @@ local PAGES = {
 			ns.SetEnabled(on)
 		end,
 	} },
-	{ key = "pet", label = L["Pet"], build = BuildPet, aliases = { "picks" } },
-	{ key = "when", label = L["When"], subtitle = L["When it holds back, and new pets now and then."],
-		build = BuildWhen },
+	{ key = "pet", label = L["Pet"], build = BuildPet, aliases = { "picks", "when" } },
 	{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
 }
 

@@ -234,7 +234,13 @@ test("renamed from PermanentPet: settings come over, the old copy goes off, Perm
 	state.loadedAddons = { PermanentPet = true }
 	state.oldDB = { version = 1, minimapHide = true }
 	state.oldChar = { mode = "favorite", favorite = "BattlePet-0-B", favoriteSpecies = 2, rotate = 30 }
+	state.bindings = { ["CTRL-P"] = "PERMANENTPET_NEXT", ["ALT-P"] = "PERMANENTPET_TOGGLE",
+		["SHIFT-P"] = "PERMANENTPET_NEXT" }
 	local ns = Mock.Login(state)
+	eq(Mock.bindings["CTRL-P"], "PERMAPET_NEXT", "keys move to the new commands")
+	eq(Mock.bindings["SHIFT-P"], "PERMAPET_NEXT")
+	eq(Mock.bindings["ALT-P"], "PERMAPET_TOGGLE")
+	eq(Mock.savedBindings, 1, "and are saved")
 	eq(ns.db.minimapHide, true, "account settings came over")
 	eq(ns.char.mode, "favorite", "character settings came over")
 	eq(ns.char.rotate, 30)

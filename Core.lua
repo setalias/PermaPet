@@ -225,6 +225,31 @@ function ns.SayMoved()
 	ns.Print(L["PermaPet is the new name of PermanentPet. Your settings came over. Type /reload to finish, then delete the old PermanentPet folder."]) -- luacheck: no max line length
 end
 
+-- Key bindings under the first name's commands move to PermaPet's (old command -> new command).
+local OLD_KEYS = { PERMANENTPET_NEXT = "PERMAPET_NEXT", PERMANENTPET_TOGGLE = "PERMAPET_TOGGLE" }
+
+-- Moves any key bound to a PermanentPet command onto the same PermaPet command and saves the
+-- bindings. The old commands only exist while the old copy is loaded, so this runs then.
+function ns.MoveKeys()
+	local get, set = _G.GetBindingKey, _G.SetBinding
+	if type(get) ~= "function" or type(set) ~= "function" or (_G.InCombatLockdown and _G.InCombatLockdown()) then
+		return false
+	end
+	local moved = false
+	for old, new in pairs(OLD_KEYS) do
+		local ok, key1, key2 = pcall(get, old)
+		for _, key in ipairs(ok and { key1, key2 } or {}) do
+			if type(key) == "string" and key ~= "" and pcall(set, key, new) then
+				moved = true
+			end
+		end
+	end
+	if moved and type(_G.SaveBindings) == "function" and type(_G.GetCurrentBindingSet) == "function" then
+		pcall(_G.SaveBindings, _G.GetCurrentBindingSet())
+	end
+	return moved
+end
+
 -- True when the old copy under the addon's first name, PermanentPet, is loaded as well.
 function ns.OldCopyRuns()
 	local loaded = _G.C_AddOns and _G.C_AddOns.IsAddOnLoaded
@@ -241,6 +266,7 @@ ns.On("PLAYER_LOGIN", function()
 	end
 	ns.InitDB()
 	if ns.OldCopyRuns() then
+		ns.MoveKeys()
 		-- Settings taken over; the old copy goes off for this character from the next login. Until
 		-- then it keeps the pet out and PermaPet waits, so two addons never summon at once.
 		local disable = _G.C_AddOns and _G.C_AddOns.DisableAddOn

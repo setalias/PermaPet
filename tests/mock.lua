@@ -224,6 +224,22 @@ local function Install(state)
 		end,
 	}
 	Mock.disabled = {}
+	Mock.bindings = state.bindings or {}
+	Mock.savedBindings = nil
+	_G.GetBindingKey = function(command)
+		local keys = {}
+		for key, cmd in pairs(Mock.bindings) do
+			if cmd == command then
+				keys[#keys + 1] = key
+			end
+		end
+		table.sort(keys)
+		return keys[1], keys[2]
+	end
+	_G.SetBinding = function(key, command) Mock.bindings[key] = command; return true end
+	_G.GetCurrentBindingSet = function() return 1 end
+	_G.SaveBindings = function(set) Mock.savedBindings = set end
+	_G.InCombatLockdown = function() return state.combat == true end
 	_G.C_AddOns = {
 		GetAddOnMetadata = function() return "@project-version@" end,
 		IsAddOnLoaded = function(name) return (state.loadedAddons or {})[name] == true end,

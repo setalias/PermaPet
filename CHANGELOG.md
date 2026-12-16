@@ -4,7 +4,8 @@
 
 ### Changed
 - PermanentPet is now PermaPet, with a new banner. Your settings move over the first time you log in with both installed: type /reload when asked, then delete the old PermanentPet folder. Settings are per character, so log in each character once before you delete it. If the old folder is already gone, PermaPet starts fresh.
-- /ppet and /permanentpet still work, and so does the new /permapet. Your key bindings stay.
+- /ppet and /permanentpet still work, and so does the new /permapet. Your key bindings move over too.
+- The When settings now sit on the Pet page, under My picks.
 
 ## 1.1.1
 
