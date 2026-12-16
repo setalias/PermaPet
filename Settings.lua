@@ -199,14 +199,7 @@ local function BuildPet(page)
 		end },
 	})
 	page:Text(L["Bind both to keys in the game's Key Bindings, under PermanentPet."])
-	page:Section(L["Minimap"])
-	page:Check(L["Show the minimap button"], nil, function()
-		return not ns.db.minimapHide
-	end, function(v)
-		ns.db.minimapHide = not v
-		Settings.UpdateMinimap()
-	end)
-	-- Last, as it is long: it shows in the nav under Pet with the page's other sections.
+	-- Shows in the nav under Pet with the page's other sections.
 	page:Section(L["My picks"])
 	page:Text(L["Tick the pets to pick from. With none ticked, all your pets are in."])
 	page:Buttons({
@@ -222,6 +215,13 @@ local function BuildPet(page)
 		end },
 	})
 	PicksList(page)
+	page:Section(L["Minimap"])
+	page:Check(L["Show the minimap button"], nil, function()
+		return not ns.db.minimapHide
+	end, function(v)
+		ns.db.minimapHide = not v
+		Settings.UpdateMinimap()
+	end)
 end
 
 -- The When page: what stops it, and new pets on a timer.

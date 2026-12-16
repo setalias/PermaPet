@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pet page: My picks now comes before the minimap setting.
+
 ## 1.0.1
 
 - Fixed a "Binding header PERMANENTPET was attempted to be loaded more than once" warning at login.
