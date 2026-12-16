@@ -9,7 +9,8 @@ local Kit = LibStub("ForeverKit-1")
 local Settings = {}
 ns.Settings = Settings
 
-local BANNER_W, BANNER_H = 1024, 341 -- the part of media/banner.tga the art uses (tools/make-banner.py)
+-- The part of media/banner.tga (1024x256) the art uses; cut by ForeverKit's tools/make-banner.py.
+local BANNER_W, BANNER_H = 778, 256
 
 BINDING_HEADER_PERMANENTPET = "PermanentPet"
 BINDING_NAME_PERMANENTPET_NEXT = L["Summon another pet"]
@@ -290,7 +291,7 @@ function Settings.Window()
 				ns.Keeper.Changed()
 			end,
 			header = { texture = ns.MEDIA .. "banner", width = BANNER_W, height = BANNER_H, texWidth = 1024,
-				texHeight = 512, margin = 4, x = 8, fadeFrom = 0.7 },
+				texHeight = 256 },
 			pages = PAGES,
 			onError = ns.Fault,
 			version = Kit.Version(ns.ADDON),
