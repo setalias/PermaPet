@@ -32,7 +32,7 @@ local function ModeChoices()
 		{ "favorite", L["My favorite"] },
 		{ "all", L["Random from all my pets"] },
 		{ "picks", L["Random from my picks"] },
-		{ "starred", L["Random from my journal favorites"] },
+		{ "starred", L["Random from pet journal favorites"] },
 	}
 end
 

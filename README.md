@@ -8,7 +8,7 @@ Languages: English, Deutsch, Français, Español.
 ## Features
 *   **Always back.** After login, death, zoning, mounts and flights.
 *   **Your pick.** Your last pet, one favorite, or random.
-*   **Random your way.** From all pets, your picks or journal favorites.
+*   **Random your way.** From all pets, your picks or pet journal favorites.
 *   **New pet now and then.** Every 10, 30 or 60 minutes, or each zone.
 *   **Polite.** Never in combat, mid-cast or while you eat or drink.
 *   **Sneaky.** Hides your pet while stealthed, back when you step out.
