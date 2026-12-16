@@ -12,6 +12,7 @@
 ## Category-frFR: Collections
 ## Category-esES: Colecciones
 ## Category-esMX: Colecciones
+## X-Curse-Project-ID: 1878722
 ## X-Localizations: enUS, deDE, frFR, esES, esMX
 ## IconTexture: Interface\AddOns\PermanentPet\Libs\ForeverKit\media\badge_PET
 ## SavedVariables: PermanentPetDB
