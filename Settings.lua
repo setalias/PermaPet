@@ -29,7 +29,7 @@ end
 local function ModeChoices()
 	return {
 		{ "last", L["The pet I had out last"] },
-		{ "favorite", L["My one favorite"] },
+		{ "favorite", L["My favorite"] },
 		{ "all", L["Random from all my pets"] },
 		{ "picks", L["Random from my picks"] },
 		{ "starred", L["Random from my journal favorites"] },
@@ -159,20 +159,29 @@ local function BuildPet(page)
 		end, function(v)
 			ns.char.mode = v
 			ns.Keeper.state.swap = false
+			if v == "favorite" and ns.char.favorite == "" then
+				-- No favorite picked yet: the pet out now (or last) becomes it.
+				ns.char.favorite = ns.Pets.Summoned() or ns.char.current
+				local pet = ns.Pets.Info(ns.char.favorite)
+				ns.char.favoriteSpecies = pet and pet.species or 0
+			end
 			ns.Keeper.Changed()
 			Refresh()
 		end)
-	page:Dropdown(L["Favorite pet"], nil, PetChoices, function()
+	-- Always open: picking a favorite also switches the mode to it, so it never looks stuck.
+	page:Dropdown(L["Favorite pet"], L["Picking one switches Keep out to My favorite."], PetChoices, function()
 		return ns.char.favorite
 	end, function(v)
 		local pet = ns.Pets.Info(v)
 		ns.char.favorite = v
 		ns.char.favoriteSpecies = pet and pet.species or 0
+		if ns.char.mode ~= "favorite" then
+			ns.char.mode = "favorite"
+			ns.Keeper.state.swap = false
+		end
 		ns.Keeper.Changed()
 		Refresh()
-	end, L["No pets yet"], function()
-		return ns.char.mode == "favorite"
-	end)
+	end, L["No pets yet"])
 	page:Text(page:PageLink("picks", L["Choose your picks"]) .. "  " .. L["for Random from my picks."])
 	page:Section(L["Right now"])
 	local status = page:Text("", 12, Kit.COLORS.text)

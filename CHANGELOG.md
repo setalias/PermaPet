@@ -3,6 +3,8 @@
 ## 1.0.1
 
 - Fixed a "Binding header PERMANENTPET was attempted to be loaded more than once" warning at login.
+- Favorite pet can be picked in any mode: picking one switches to "My favorite" (it was greyed out unless that mode was on).
+- "My one favorite" is now "My favorite". Choosing it with no favorite yet makes your current pet the favorite.
 
 ## 1.0.0
 
