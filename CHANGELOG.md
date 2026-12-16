@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0
+
+- First version.
+- Keeps your companion pet out: it comes back after login, death, zoning, dismounting, flight paths and vehicles.
+- Which pet: the one you had out last, one favorite, or random from all your pets, your picks or your journal favorites.
+- Optional: a new random pet every 10, 30 or 60 minutes, or in each new zone.
+- Waits for a safe moment: never in combat, while casting, eating or drinking, mounted or on a flight path.
+- Hides your pet while you're stealthed and brings it back after. Optional: not in battlegrounds, arenas, dungeons or raids.
+- A pet you put away yourself stays away until you change zones or summon one.
+- Settings per character, minimap button, key bindings for "Summon another pet" and "Keep pets out on or off".

@@ -1,0 +1,11 @@
+{
+  "functions": {
+    "C_TradeSkillUI.GetAllRecipeIDs": "Called by Blizzard's Forever profession UI; confirmed working in game (TransmuteReminder, 2026-12-05).",
+    "C_TradeSkillUI.GetFilteredRecipeIDs": "Called by Blizzard's Forever profession UI (Blizzard_Professions).",
+    "CloseLoot": "Called by Blizzard's Forever loot window (LootFrame.lua OnHide).",
+    "C_PetJournal.SummonPetByGUID": "Called by Blizzard's Forever pet journal (Blizzard_Collections Classic/Blizzard_PetCollection.lua, loaded for the camelot game type).",
+    "C_PetJournal.GetSummonedPetGUID": "Called by Blizzard's Forever pet journal (Blizzard_Collections Classic/Blizzard_PetCollection.lua, loaded for the camelot game type).",
+    "C_PetJournal.GetPetInfoByPetID": "Called by Blizzard's Forever pet journal (Blizzard_Collections Classic/Blizzard_PetCollection.lua, loaded for the camelot game type).",
+    "C_PetJournal.SummonRandomPet": "Called by Blizzard's Forever pet journal (Blizzard_Collections Classic/Blizzard_PetCollection.lua, loaded for the camelot game type)."
+  }
+}

@@ -1,0 +1,33 @@
+## Interface: 16001
+## Title: PermanentPet
+## Notes: Keeps your companion pet out: back after login, death, zoning, mounts and flights. /ppet
+## Notes-deDE: Hält dein Haustier draußen: zurück nach Login, Tod, Zonenwechsel, Reittier und Flug. /ppet
+## Notes-frFR: Garde votre mascotte dehors : de retour après connexion, mort, changement de zone, monture et vol. /ppet
+## Notes-esES: Mantiene fuera a tu mascota: vuelve tras conectar, morir, cambiar de zona, montura y vuelo. /ppet
+## Notes-esMX: Mantiene fuera a tu mascota: vuelve tras conectar, morir, cambiar de zona, montura y vuelo. /ppet
+## Author: rooster808
+## Version: @project-version@
+## Category: Collections
+## Category-deDE: Sammlungen
+## Category-frFR: Collections
+## Category-esES: Colecciones
+## Category-esMX: Colecciones
+## X-Localizations: enUS, deDE, frFR, esES, esMX
+## IconTexture: Interface\AddOns\PermanentPet\Libs\ForeverKit\media\badge_PET
+## SavedVariables: PermanentPetDB
+## SavedVariablesPerCharacter: PermanentPetCharDB
+
+Libs\LibStub\LibStub.lua
+Libs\ForeverKit\Kit.lua
+Libs\ForeverKit\Items.lua
+Libs\ForeverKit\Settings.lua
+Libs\ForeverKit\Panel.lua
+Libs\ForeverKit\TextWindow.lua
+Libs\ForeverKit\Minimap.lua
+Core.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\esES.lua
+Pets.lua
+Keeper.lua
+Settings.lua

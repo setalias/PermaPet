@@ -1,0 +1,233 @@
+-- PermanentPet test suite. Run from the repository root:  lua5.1 tests/run.lua
+-- Exits non-zero when any test fails.
+
+package.path = "./tests/?.lua;" .. package.path
+local Mock = require("mock")
+
+local passed, failed = 0, 0
+
+local function test(name, fn)
+	local ok, err = pcall(fn)
+	if ok then
+		passed = passed + 1
+	else
+		failed = failed + 1
+		print("FAIL " .. name .. "\n     " .. tostring(err))
+	end
+end
+
+local function eq(actual, expected, what)
+	if actual ~= expected then
+		error(("%s: expected %s, got %s"):format(what or "value", tostring(expected), tostring(actual)), 2)
+	end
+end
+
+-- Logs in with the pet `out` remembered, and waits out the loading screen.
+local function Start(state, char)
+	state = state or Mock.DefaultState()
+	state.savedChar = char
+	local ns = Mock.Login(state)
+	Mock.Fire("PLAYER_ENTERING_WORLD")
+	Mock.Later(4)
+	return ns, state
+end
+
+-- ---------------------------------------------------------------- the decision
+
+test("Decide: every case", function()
+	local ns = Mock.Login(Mock.DefaultState())
+	local D = ns.Keeper.Decide
+	local char = { enabled = true, hideStealth = true, skipPvP = true, skipInstance = false }
+	local function S(extra)
+		local s = { instance = "none" }
+		for k, v in pairs(extra or {}) do
+			s[k] = v
+		end
+		return s
+	end
+	eq(D(S(), char, "A"), "summon", "nothing out, nothing in the way")
+	eq(D(S({ out = "A" }), char, "A"), nil, "a pet is out")
+	eq(D(S({ out = "B" }), char, "A"), nil, "another pet is out: left alone")
+	eq(D(S({ out = "B", swap = true }), char, "A"), "summon", "asked for a new pet")
+	eq(D(S({ combat = true }), char, "A"), nil, "combat")
+	eq(D(S({ dead = true }), char, "A"), nil, "dead")
+	eq(D(S({ taxi = true }), char, "A"), nil, "flight path")
+	eq(D(S({ vehicle = true }), char, "A"), nil, "vehicle")
+	eq(D(S({ mounted = true }), char, "A"), nil, "mounted")
+	eq(D(S({ casting = true }), char, "A"), nil, "casting")
+	eq(D(S({ eating = true }), char, "A"), nil, "eating")
+	eq(D(S({ waiting = true }), char, "A"), nil, "loading screen")
+	eq(D(S({ paused = true }), char, "A"), nil, "put away by hand")
+	eq(D(S({ stealth = true, out = "A" }), char, "A"), "dismiss", "stealthed: hide it")
+	eq(D(S({ stealth = true }), char, "A"), nil, "stealthed, none out")
+	eq(D(S({ instance = "arena" }), char, "A"), nil, "arena skipped")
+	eq(D(S({ instance = "party" }), char, "A"), "summon", "dungeon allowed")
+	eq(D(S(), char, nil), nil, "no pet to call")
+	eq(D(S(), { enabled = false }, "A"), nil, "off")
+end)
+
+-- ---------------------------------------------------------------- keeping it out
+
+test("last mode: the pet you summon comes back after death", function()
+	local _, state = Start()
+	eq(#Mock.summons, 0, "no pet known yet: nothing summoned")
+	state.out = "BattlePet-0-C" -- you summon the cockroach
+	Mock.Later(1)
+	state.out, state.dead = nil, true
+	Mock.Later(1)
+	eq(#Mock.summons, 0, "not while dead")
+	state.dead = false
+	Mock.Fire("PLAYER_ALIVE")
+	Mock.Later(2)
+	eq(Mock.summons[1], "BattlePet-0-C", "back after the revive")
+	eq(state.out, "BattlePet-0-C")
+end)
+
+test("login: the remembered pet comes back after the loading screen", function()
+	local state = Mock.DefaultState()
+	state.savedChar = { current = "BattlePet-0-B", currentSpecies = 2 }
+	Mock.Login(state)
+	Mock.Fire("PLAYER_ENTERING_WORLD")
+	Mock.Later(1)
+	eq(#Mock.summons, 0, "waits for the journal")
+	Mock.Later(3)
+	eq(Mock.summons[1], "BattlePet-0-B")
+end)
+
+test("mounted and flying: waits until you are down", function()
+	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	eq(#Mock.summons, 1)
+	state.out, state.mounted = nil, true
+	Mock.Later(2)
+	eq(#Mock.summons, 1, "not while mounted")
+	state.mounted = false
+	Mock.Later(3)
+	eq(#Mock.summons, 2, "back after dismounting")
+end)
+
+test("eating: waits until the food is done", function()
+	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	state.out = nil
+	state.buffs = { "Well Fed", "Drink" }
+	Mock.Later(3)
+	eq(#Mock.summons, 1, "not while drinking")
+	state.buffs = {}
+	Mock.Later(1)
+	eq(#Mock.summons, 2)
+end)
+
+test("a pet you put away stays away until you change zones", function()
+	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	eq(state.out, "BattlePet-0-A")
+	C_PetJournal.DismissSummonedPet("BattlePet-0-A") -- the journal's Dismiss button
+	Mock.Later(3)
+	Mock.Later(3)
+	eq(#Mock.summons, 1, "left away")
+	Mock.Fire("ZONE_CHANGED_NEW_AREA")
+	Mock.Later(1)
+	eq(#Mock.summons, 2, "back in the new zone")
+end)
+
+test("clicking the pet that is out in the journal counts as putting it away", function()
+	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	Mock.Later(1)
+	C_PetJournal.SummonPetByGUID("BattlePet-0-A")
+	eq(state.out, nil)
+	Mock.Later(3)
+	eq(#Mock.summons, 1, "left away")
+end)
+
+test("stealth: hidden, then back when you step out", function()
+	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	state.stealth = true
+	Mock.Later(3)
+	eq(state.out, nil, "hidden")
+	eq(Mock.dismissals, 1)
+	state.stealth = false
+	Mock.Later(3)
+	eq(state.out, "BattlePet-0-A", "back")
+end)
+
+test("favorite mode: the favorite comes back, not the last one", function()
+	local _, state = Start(nil, { mode = "favorite", favorite = "BattlePet-0-D", favoriteSpecies = 4,
+		current = "BattlePet-0-A", currentSpecies = 1 })
+	eq(state.out, "BattlePet-0-D")
+end)
+
+test("favorite gone: another copy of the same species comes out", function()
+	local state = Mock.DefaultState()
+	state.pets[#state.pets + 1] = { guid = "BattlePet-0-F", species = 4, name = "Dragonhawk Hatchling" }
+	table.remove(state.pets, 4) -- the D copy is gone
+	local _, s = Start(state, { mode = "favorite", favorite = "BattlePet-0-D", favoriteSpecies = 4 })
+	eq(s.out, "BattlePet-0-F")
+end)
+
+test("picks mode: only ticked pets, and the same one comes back after death", function()
+	local picks = { ["BattlePet-0-B"] = true, ["BattlePet-0-E"] = true }
+	local _, state = Start(nil, { mode = "picks", picks = picks })
+	local first = state.out
+	eq(picks[first], true, "from the picks")
+	state.out = nil
+	Mock.Later(3)
+	eq(state.out, first, "the same pet back, not a new roll")
+end)
+
+test("starred mode: only journal favorites", function()
+	for _ = 1, 10 do
+		local _, state = Start(nil, { mode = "starred" })
+		eq(state.out == "BattlePet-0-B" or state.out == "BattlePet-0-D", true, "a starred pet")
+	end
+end)
+
+test("summon another pet: a different one comes out", function()
+	local ns, state = Start(nil, { mode = "all", current = "BattlePet-0-A", currentSpecies = 1 })
+	eq(state.out, "BattlePet-0-A")
+	ns.Keeper.Next()
+	eq(state.out ~= "BattlePet-0-A" and state.out ~= nil, true, "swapped")
+	eq(ns.char.current, state.out, "remembered")
+end)
+
+test("timer: a new random pet once it is due", function()
+	local ns, state = Start(nil, { mode = "all", rotate = 10, current = "BattlePet-0-A", currentSpecies = 1 })
+	Mock.Later(60)
+	eq(state.out, "BattlePet-0-A", "not yet")
+	Mock.Later(600)
+	Mock.Later(3)
+	eq(state.out ~= "BattlePet-0-A", true, "swapped after 10 minutes")
+	eq(ns.char.current, state.out)
+end)
+
+test("failed summons back off instead of spamming", function()
+	local state = Mock.DefaultState()
+	state.summonFails = true
+	Start(state, { current = "BattlePet-0-A", currentSpecies = 1 })
+	for _ = 1, 10 do
+		Mock.Later(3)
+	end
+	eq(#Mock.summons <= 4, true, "at most a few tries in 30 seconds, got " .. #Mock.summons)
+end)
+
+test("no chat lines on their own", function()
+	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	state.out = nil
+	Mock.Later(3)
+	eq(#Mock.chat, 0)
+end)
+
+test("off: nothing comes out", function()
+	local _, state = Start(nil, { enabled = false, current = "BattlePet-0-A", currentSpecies = 1 })
+	eq(state.out, nil)
+	SlashCmdList.PERMANENTPET("on")
+	Mock.Later(3)
+	eq(state.out, "BattlePet-0-A")
+end)
+
+test("settings window builds every page", function()
+	local ns = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	for _, key in ipairs({ "pet", "picks", "when", "help" }) do
+		ns.Settings.Open(key)
+	end
+end)
+
+print(("%d passed, %d failed"):format(passed, failed))
+os.exit(failed == 0 and 0 or 1)

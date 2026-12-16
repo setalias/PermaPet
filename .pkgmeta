@@ -1,0 +1,19 @@
+package-as: PermanentPet
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - README.md
+  - CONTRIBUTING.md
+  - tests
+  - tools
+  - media/banner.png
+  - media/logo.png
+  - Libs/ForeverKit/SOURCE
+  - .github
+  - .luacheckrc
+  - .editorconfig
+  - .gitattributes
+  - .gitignore

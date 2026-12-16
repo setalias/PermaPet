@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="PERMANENTPET_NEXT" header="PERMANENTPET" category="ADDONS">
+		PermanentPet_Next()
+	</Binding>
+	<Binding name="PERMANENTPET_TOGGLE" header="PERMANENTPET" category="ADDONS">
+		PermanentPet_Toggle()
+	</Binding>
+</Bindings>

@@ -1,0 +1,339 @@
+-- A small stand-in for the WoW: Forever client, enough to load PermanentPet and drive it.
+-- Tests describe the game in a state table (Mock.DefaultState), call Mock.Login(state), then
+-- change the state, fire events and run the poll (Mock.Tick).
+
+local Mock = {}
+
+local frames = {}
+
+local function NewFrame(kind, name)
+	local f = { kind = kind, name = name, scripts = {}, events = {}, shown = false, text = "" }
+	function f:RegisterEvent(event)
+		self.events[event] = true
+	end
+	function f:UnregisterEvent(event)
+		self.events[event] = nil
+	end
+	function f:SetScript(script, fn)
+		self.scripts[script] = fn
+		-- As in the game: a key script turns keyboard input on, and keys stop at the frame.
+		if fn and (script == "OnKeyDown" or script == "OnKeyUp") then
+			self.keyboard = true
+		end
+	end
+	function f:EnableKeyboard(on)
+		self.keyboard = on and true or false
+	end
+	function f:SetPropagateKeyboardInput(on) -- restricted-ok: mock
+		self.propagate = on and true or false
+	end
+	function f:GetScript(script)
+		return self.scripts[script]
+	end
+	-- Anchors, kept so tests can see where a window was placed.
+	function f:SetPoint(...)
+		local anchors = rawget(self, "anchors") or {}
+		anchors[#anchors + 1] = { ... }
+		rawset(self, "anchors", anchors)
+	end
+	function f:ClearAllPoints()
+		rawset(self, "anchors", {})
+	end
+	function f:Show()
+		self.shown = true
+	end
+	function f:Hide()
+		self.shown = false
+		if self.scripts.OnHide then
+			self.scripts.OnHide(self)
+		end
+	end
+	function f:IsShown()
+		return self.shown
+	end
+	function f:SetText(text)
+		self.text = text
+	end
+	function f:GetText()
+		return self.text
+	end
+	function f:SetTitle(title)
+		self.title = title
+	end
+	function f:HighlightText()
+		self.highlighted = true
+	end
+	function f:CreateFontString()
+		return NewFrame("FontString")
+	end
+	function f:CreateTexture()
+		return NewFrame("Texture")
+	end
+	function f:GetStringHeight()
+		return 12
+	end
+	function f:GetWidth()
+		return 140
+	end
+	function f:IsVisible()
+		return self.shown
+	end
+	function f:SetAlpha(a)
+		self.alpha = a
+	end
+	function f:SetShown(on)
+		if on then
+			self:Show()
+		else
+			self.shown = false
+		end
+	end
+	function f:SetEnabled(on)
+		self.enabled = on and true or false
+	end
+	function f:IsEnabled()
+		return rawget(self, "enabled") ~= false
+	end
+	function f:SetChecked(v)
+		self.checked = v and true or false
+	end
+	function f:GetChecked()
+		return self.checked == true
+	end
+	setmetatable(f, {
+		-- Any game method the mock does not model is a no-op. Refresh and Paint are the kit's own
+		-- optional fields on its controls (never game methods), so those stay nil when unset.
+		__index = function(_, key)
+			if key == "Refresh" or key == "Paint" then
+				return nil
+			end
+			return function() end
+		end,
+	})
+	frames[#frames + 1] = f
+	if name then
+		_G[name] = f
+	end
+	return f
+end
+
+
+function Mock.Fire(event, ...)
+	for _, f in ipairs(frames) do
+		if f.events[event] and f.scripts.OnEvent then
+			f.scripts.OnEvent(f, event, ...)
+		end
+	end
+end
+
+-- Runs every OnUpdate script once, as if 0.2 seconds went by.
+function Mock.Tick()
+	for _, f in ipairs(frames) do
+		if f.scripts.OnUpdate then
+			f.scripts.OnUpdate(f, 0.2)
+		end
+	end
+end
+
+local timers = {}
+
+-- Runs the waiting C_Timer callbacks (and any they schedule).
+function Mock.RunTimers()
+	local guard = 0
+	while #timers > 0 do
+		guard = guard + 1
+		assert(guard < 100, "timers keep scheduling timers")
+		local batch = timers
+		timers = {}
+		for _, fn in ipairs(batch) do
+			fn()
+		end
+	end
+end
+
+
+local tickers = {}
+
+-- Runs every C_Timer ticker once (one poll).
+function Mock.Poll()
+	for _, fn in ipairs(tickers) do
+		fn()
+	end
+end
+
+-- Five pets: [guid] = { species, name, starred }.
+function Mock.DefaultState()
+	return {
+		now = 100,
+		combat = false,
+		dead = false,
+		taxi = false,
+		vehicle = false,
+		mounted = false,
+		stealth = false,
+		casting = false,
+		buffs = {}, -- names of the buffs on you
+		instance = "none",
+		out = nil, -- GUID of the pet out
+		summonFails = false, -- summons do nothing (a stun, the global cooldown)
+		pets = {
+			{ guid = "BattlePet-0-A", species = 1, name = "Ancona Chicken" },
+			{ guid = "BattlePet-0-B", species = 2, name = "Bombay Cat", starred = true },
+			{ guid = "BattlePet-0-C", species = 3, name = "Cockroach" },
+			{ guid = "BattlePet-0-D", species = 4, name = "Dragonhawk Hatchling", starred = true },
+			{ guid = "BattlePet-0-E", species = 5, name = "Emerald Whelpling" },
+		},
+	}
+end
+
+-- Installs the game functions PermanentPet uses, reading state.
+local function Install(state)
+	frames, timers, tickers = {}, {}, {}
+	Mock.chat = {}
+	Mock.summons = {} -- GUIDs summoned, in order
+	Mock.dismissals = 0
+	_G.issecretvalue = function()
+		return false
+	end
+	_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text)
+		Mock.chat[#Mock.chat + 1] = text
+	end }
+	_G.CreateFrame = function(kind, name)
+		return NewFrame(kind, name)
+	end
+	_G.UIParent = NewFrame("Frame", "UIParent")
+	_G.UISpecialFrames = {}
+	_G.SlashCmdList = {}
+	_G.GameTooltip = NewFrame("GameTooltip", "GameTooltip")
+	_G.Minimap = NewFrame("Minimap", "Minimap")
+	_G.InCombatLockdown = function()
+		return state.combat
+	end
+	_G.UnitAffectingCombat = function()
+		return state.combat
+	end
+	_G.GetLocale = function() return "enUS" end
+	_G.GetTime = function() return state.now end
+	_G.C_Timer = {
+		After = function(_, fn)
+			timers[#timers + 1] = fn
+		end,
+		NewTicker = function(_, fn)
+			tickers[#tickers + 1] = fn
+			return { Cancel = function() end }
+		end,
+	}
+	_G.C_AddOns = { GetAddOnMetadata = function() return "@project-version@" end }
+	_G.UnitName = function() return "Tester" end
+	_G.UnitFullName = function() return "Tester", "Realm" end
+	_G.GetRealmName = function() return "Realm" end
+	_G.GetNormalizedRealmName = function() return "Realm" end
+	_G.UnitIsDeadOrGhost = function() return state.dead end
+	_G.UnitIsFeignDeath = function() return false end
+	_G.UnitOnTaxi = function() return state.taxi end
+	_G.UnitInVehicle = function() return state.vehicle end
+	_G.IsMounted = function() return state.mounted end
+	_G.IsStealthed = function() return state.stealth end
+	_G.UnitCastingInfo = function() return state.casting and "Fireball" or nil end
+	_G.UnitChannelInfo = function() return nil end
+	_G.IsInInstance = function() return state.instance ~= "none", state.instance end
+	_G.C_UnitAuras = { GetAuraDataByIndex = function(_, i)
+		local name = state.buffs[i]
+		return name and { name = name } or nil
+	end }
+	_G.wipe = function(t)
+		for k in pairs(t) do
+			t[k] = nil
+		end
+		return t
+	end
+	_G.hooksecurefunc = function(t, name, hook)
+		local raw = t[name]
+		t[name] = function(...)
+			local a, b, c = raw(...)
+			hook(...)
+			return a, b, c
+		end
+	end
+	local function Pet(guid)
+		for _, p in ipairs(state.pets) do
+			if p.guid == guid then
+				return p
+			end
+		end
+	end
+	_G.C_PetJournal = {
+		GetOwnedPetIDs = function()
+			local ids = {}
+			for _, p in ipairs(state.pets) do
+				ids[#ids + 1] = p.guid
+			end
+			return ids
+		end,
+		GetPetInfoTableByPetID = function(guid)
+			local p = Pet(guid)
+			return p and { speciesID = p.species, name = p.name, icon = 1000 + p.species,
+				isFavorite = p.starred == true } or nil
+		end,
+		PetIsSummonable = function(guid)
+			return Pet(guid) ~= nil
+		end,
+		GetSummonedPetGUID = function()
+			return state.out
+		end,
+		SummonPetByGUID = function(guid)
+			if state.out == guid then
+				state.out = nil
+				Mock.dismissals = Mock.dismissals + 1
+				return
+			end
+			Mock.summons[#Mock.summons + 1] = guid
+			if not state.summonFails then
+				state.out = guid
+			end
+		end,
+		DismissSummonedPet = function()
+			state.out = nil
+			Mock.dismissals = Mock.dismissals + 1
+		end,
+	}
+	_G.LibStub = nil
+	_G.PermanentPetDB = state.savedDB
+	_G.PermanentPetCharDB = state.savedChar
+end
+
+-- The TOC's files, in order.
+local function TocFiles(root)
+	local files = {}
+	for line in io.lines(root .. "PermanentPet.toc") do
+		line = line:gsub("\r", "")
+		if line ~= "" and not line:match("^#") then
+			files[#files + 1] = line
+		end
+	end
+	return files
+end
+
+-- Loads the addon fresh into a new namespace and logs in.
+function Mock.Login(state, root)
+	root = root or "./"
+	Install(state)
+	local ns = {}
+	for _, file in ipairs(TocFiles(root)) do
+		local chunk, err = loadfile(root .. file:gsub("\\", "/"))
+		assert(chunk, err)
+		chunk("PermanentPet", ns)
+	end
+	Mock.Fire("PLAYER_LOGIN")
+	Mock.ns = ns
+	Mock.state = state
+	return ns
+end
+
+-- Moves the clock on and polls once.
+function Mock.Later(seconds)
+	Mock.state.now = Mock.state.now + (seconds or 1)
+	Mock.Poll()
+end
+
+return Mock
