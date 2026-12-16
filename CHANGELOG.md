@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 ### Changed
 - PermanentPet is now PermaPet, with a new banner. Your settings move over the first time you log in with both installed: type /reload when asked, then delete the old PermanentPet folder. Settings are per character, so log in each character once before you delete it. If the old folder is already gone, PermaPet starts fresh.
