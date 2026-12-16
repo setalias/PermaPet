@@ -5,7 +5,7 @@
 -- This file: secret-value guards, text helpers, money, events, the log and saved window spots.
 -- Nothing here reads the game at file scope.
 
-local MAJOR, MINOR = "ForeverKit-1", 40 -- raise on every kit change, so the newest copy wins
+local MAJOR, MINOR = "ForeverKit-1", 41 -- raise on every kit change, so the newest copy wins
 
 local ADDON, ns = ...
 local Kit = LibStub:NewLibrary(MAJOR, MINOR)

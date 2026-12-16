@@ -1,4 +1,4 @@
--- PermanentPet's settings window (the kit's), its minimap button, its place in the other Forever
+-- PermaPet's settings window (the kit's), its minimap button, its place in the other Forever
 -- addons' switcher, and the labels of its keys in the game's Key Bindings window.
 -- Settings are per character (ns.char); only the minimap button's place is account-wide.
 
@@ -10,9 +10,9 @@ local Settings = {}
 ns.Settings = Settings
 
 -- The part of media/banner.tga (1024x256) the art uses; cut by ForeverKit's tools/make-banner.py.
-local BANNER_W, BANNER_H = 778, 256
+local BANNER_W, BANNER_H = 760, 256
 
-BINDING_HEADER_PERMANENTPET = "PermanentPet"
+BINDING_HEADER_PERMAPET = "PermaPet"
 BINDING_NAME_PERMANENTPET_NEXT = L["Summon another pet"]
 BINDING_NAME_PERMANENTPET_TOGGLE = L["Keep pets out on or off"]
 
@@ -199,7 +199,7 @@ local function BuildPet(page)
 			C_Timer.After(0.5, Refresh)
 		end },
 	})
-	page:Text(L["Bind both to keys in the game's Key Bindings, under PermanentPet."])
+	page:Text(L["Bind both to keys in the game's Key Bindings, under PermaPet."])
 	-- Shows in the nav under Pet with the page's other sections.
 	page:Section(L["My picks"])
 	page:Text(L["Tick the pets to pick from. With none ticked, all your pets are in."])
@@ -262,7 +262,7 @@ local function BuildHelp(page)
 end
 
 local PAGES = {
-	{ group = "PermanentPet", power = {
+	{ group = "PermaPet", power = {
 		get = function()
 			return ns.char.enabled ~= false
 		end,
@@ -282,7 +282,7 @@ local PAGES = {
 function Settings.Window()
 	if not win then
 		win = Kit.NewSettings({
-			name = "PermanentPetSettings",
+			name = "PermaPetSettings",
 			db = function()
 				return ns.char
 			end,
@@ -295,7 +295,7 @@ function Settings.Window()
 			pages = PAGES,
 			onError = ns.Fault,
 			version = Kit.Version(ns.ADDON),
-			suite = "PermanentPet",
+			suite = "PermaPet",
 		})
 		Settings.pages = win.pages -- for tests
 	end
@@ -325,7 +325,7 @@ end
 
 -- The minimap tooltip.
 local function FillTooltip(tooltip)
-	tooltip:AddLine("PermanentPet")
+	tooltip:AddLine("PermaPet")
 	if not ns.char.enabled then
 		tooltip:AddLine(L["Off for this character."], 0.8, 0.4, 0.4)
 	end
@@ -351,14 +351,14 @@ end
 
 -- At login: the switcher entry and the minimap button.
 function Settings.Setup()
-	Kit.RegisterSuite({ key = "PermanentPet", title = "PermanentPet", icon = ns.ICON, badge = "PET",
+	Kit.RegisterSuite({ key = "PermaPet", title = "PermaPet", icon = ns.ICON, badge = "PET",
 		open = function()
 			Settings.Open()
 		end, window = function()
 			return Settings.Window()
 		end })
 	Settings.minimap = Kit.NewMinimapButton({
-		name = "PermanentPet",
+		name = "PermaPet",
 		icon = ns.BUTTON,
 		db = function()
 			return ns.db

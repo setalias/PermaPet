@@ -4,20 +4,22 @@ exclude_files = { "tools/**", ".luacheckrc", "Libs/LibStub/**", "Libs/ForeverKit
 
 -- Globals the addon defines.
 globals = {
-	"PermanentPetDB",
-	"PermanentPetCharDB",
-	"PermanentPet_Next",
-	"PermanentPet_Toggle",
-	"SLASH_PERMANENTPET1",
-	"SLASH_PERMANENTPET2",
+	"PermaPetDB",
+	"PermaPetCharDB",
+	"PermaPet_Next",
+	"PermaPet_Toggle",
+	"SLASH_PERMAPET1",
+	"SLASH_PERMAPET2",
+	"SLASH_PERMAPET3",
 	"SlashCmdList",
-	"BINDING_HEADER_PERMANENTPET",
+	"BINDING_HEADER_PERMAPET",
 	"BINDING_NAME_PERMANENTPET_NEXT",
 	"BINDING_NAME_PERMANENTPET_TOGGLE",
 }
 
 -- Game API the addon reads.
 read_globals = {
+	"UnitName",
 	"LibStub",
 	"C_PetJournal",
 	"C_Timer",

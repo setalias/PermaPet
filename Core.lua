@@ -1,4 +1,4 @@
--- PermanentPet: shared namespace, saved settings, events and commands.
+-- PermaPet: shared namespace, saved settings, events and commands.
 -- Nothing reads the game at file scope: setup waits for PLAYER_LOGIN.
 --
 -- The files:
@@ -10,7 +10,7 @@ local ADDON, ns = ...
 local Kit = LibStub("ForeverKit-1")
 
 ns.ADDON = ADDON
-ns.TITLE = "PermanentPet"
+ns.TITLE = "PermaPet"
 -- Translations: L[english] gives the client's language (Locales/*.lua fill it), or the English.
 ns.L, ns.AddLocale = Kit.NewLocale()
 local L = ns.L
@@ -23,15 +23,15 @@ ns.String = Kit.String
 ns.InCombat = Kit.InCombat
 
 -- Where the addon's textures live.
-ns.MEDIA = "Interface\\AddOns\\PermanentPet\\media\\"
+ns.MEDIA = "Interface\\AddOns\\PermaPet\\media\\"
 -- The painted whelp (the kit's badge_PET): TOC icon and the other addons' switcher.
-ns.ICON = (Kit.BadgeIcon and Kit.BadgeIcon("PermanentPet")) or "Interface\\Icons\\INV_Box_PetCarrier_01"
+ns.ICON = (Kit.BadgeIcon and Kit.BadgeIcon("PermaPet")) or "Interface\\Icons\\INV_Box_PetCarrier_01"
 -- The painted paw in the teal arrow: the minimap button.
 ns.BUTTON = ns.MEDIA .. "button"
 
 -- -------------------------------------------------------------------- chat
 
-local PREFIX = "|cffffd100PermanentPet:|r "
+local PREFIX = "|cffffd100PermaPet:|r "
 
 -- A chat line with the prefix. Only typed commands answer in chat.
 function ns.Print(message)
@@ -82,19 +82,41 @@ local function Fill(db, defaults)
 	end
 end
 
+-- The addon's first name was PermanentPet. Its saved tables can only be read while that old copy is
+-- still installed and enabled; then they come over once, as copies.
+local OLD = "PermanentPet"
+
+-- A copy of a saved table, nested tables included.
+local function Copy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local out = {}
+	for key, inner in pairs(value) do
+		out[key] = Copy(inner)
+	end
+	return out
+end
+
 -- Loads both saved tables. A table from an unknown format is set aside under `previous`.
 function ns.InitDB()
-	local db = type(PermanentPetDB) == "table" and PermanentPetDB or {}
+	if type(PermaPetDB) ~= "table" and type(_G.PermanentPetDB) == "table" then
+		PermaPetDB = Copy(_G.PermanentPetDB)
+	end
+	if type(PermaPetCharDB) ~= "table" and type(_G.PermanentPetCharDB) == "table" then
+		PermaPetCharDB = Copy(_G.PermanentPetCharDB)
+	end
+	local db = type(PermaPetDB) == "table" and PermaPetDB or {}
 	if db.version ~= nil and db.version ~= ns.DB_VERSION then
 		db = { previous = db }
 	end
 	db.version = ns.DB_VERSION
 	Fill(db, DEFAULTS)
-	PermanentPetDB = db
+	PermaPetDB = db
 	ns.db = db
-	local char = type(PermanentPetCharDB) == "table" and PermanentPetCharDB or {}
+	local char = type(PermaPetCharDB) == "table" and PermaPetCharDB or {}
 	Fill(char, CHAR_DEFAULTS)
-	PermanentPetCharDB = char
+	PermaPetCharDB = char
 	ns.char = char
 	return db
 end
@@ -162,26 +184,31 @@ COMMANDS.next = COMMANDS.new
 COMMANDS.random = COMMANDS.new
 ns.COMMANDS = COMMANDS
 
-SLASH_PERMANENTPET1 = "/permanentpet"
-SLASH_PERMANENTPET2 = "/ppet"
-SlashCmdList.PERMANENTPET = function(text)
+SLASH_PERMAPET1 = "/permapet"
+SLASH_PERMAPET2 = "/ppet"
+SLASH_PERMAPET3 = "/permanentpet" -- the first name still works
+SlashCmdList.PERMAPET = function(text)
 	local word = (type(text) == "string" and text or ""):lower():match("^%s*(%S*)")
 	if not ns.char then
+		return
+	end
+	if ns.waiting then
+		ns.SayMoved()
 		return
 	end
 	Safe("command", COMMANDS[word] or COMMANDS.help)
 end
 
 -- The "Summon another pet" key in the game's Key Bindings window (Bindings.xml).
-function PermanentPet_Next()
-	if ns.char then
+function PermaPet_Next()
+	if ns.char and not ns.waiting then
 		Safe("next", ns.Keeper.Next)
 	end
 end
 
 -- The "Keep pets out on or off" key.
-function PermanentPet_Toggle()
-	if ns.char then
+function PermaPet_Toggle()
+	if ns.char and not ns.waiting then
 		Safe("toggle", function()
 			ns.SetEnabled(not ns.char.enabled)
 			if ns.Settings.IsShown() then
@@ -193,11 +220,37 @@ end
 
 -- -------------------------------------------------------------------- login
 
+-- Tells the player how to finish the move from PermanentPet (one chat line, only in that case).
+function ns.SayMoved()
+	ns.Print(L["PermaPet is the new name of PermanentPet. Your settings came over. Type /reload to finish, then delete the old PermanentPet folder."]) -- luacheck: no max line length
+end
+
+-- True when the old copy under the addon's first name, PermanentPet, is loaded as well.
+function ns.OldCopyRuns()
+	local loaded = _G.C_AddOns and _G.C_AddOns.IsAddOnLoaded
+	if type(loaded) ~= "function" then
+		return false
+	end
+	local ok, yes = pcall(loaded, OLD)
+	return ok and ns.Known(yes) == true
+end
+
 ns.On("PLAYER_LOGIN", function()
 	if Kit.IsBlocked() then
 		return
 	end
 	ns.InitDB()
+	if ns.OldCopyRuns() then
+		-- Settings taken over; the old copy goes off for this character from the next login. Until
+		-- then it keeps the pet out and PermaPet waits, so two addons never summon at once.
+		local disable = _G.C_AddOns and _G.C_AddOns.DisableAddOn
+		if type(disable) == "function" then
+			pcall(disable, OLD, UnitName("player"))
+		end
+		ns.waiting = true
+		ns.SayMoved()
+		return
+	end
 	for _, module in ipairs({ ns.Pets, ns.Keeper, ns.Settings }) do
 		Safe("setup", module.Setup)
 	end

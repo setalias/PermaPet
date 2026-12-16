@@ -1,6 +1,6 @@
 # Third-party notices
 
-PermanentPet's own code is all rights reserved (see `LICENSE`). It contains the following.
+PermaPet's own code is all rights reserved (see `LICENSE`). It contains the following.
 
 ## LibStub
 

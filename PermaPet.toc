@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: PermanentPet
+## Title: PermaPet
 ## Notes: Keeps your companion pet out: back after login, death, zoning, mounts and flights. /ppet
 ## Notes-deDE: Hält dein Haustier draußen: zurück nach Login, Tod, Zonenwechsel, Reittier und Flug. /ppet
 ## Notes-frFR: Garde votre mascotte dehors : de retour après connexion, mort, changement de zone, monture et vol. /ppet
@@ -14,9 +14,10 @@
 ## Category-esMX: Colecciones
 ## X-Curse-Project-ID: 1878722
 ## X-Localizations: enUS, deDE, frFR, esES, esMX
-## IconTexture: Interface\AddOns\PermanentPet\Libs\ForeverKit\media\badge_PET
-## SavedVariables: PermanentPetDB
-## SavedVariablesPerCharacter: PermanentPetCharDB
+## IconTexture: Interface\AddOns\PermaPet\Libs\ForeverKit\media\badge_PET
+## OptionalDeps: PermanentPet
+## SavedVariables: PermaPetDB
+## SavedVariablesPerCharacter: PermaPetCharDB
 
 Libs\LibStub\LibStub.lua
 Libs\ForeverKit\Kit.lua

@@ -1,6 +1,6 @@
-# PermanentPet
+# PermaPet
 
-**Your companion pet, always out.** Die, zone, mount up or take a flight path, and PermanentPet brings your pet right back. Keep one favorite, or let it pick at random from all your pets or a chosen few.
+**Your companion pet, always out.** Die, zone, mount up or take a flight path, and PermaPet brings your pet right back. Keep one favorite, or let it pick at random from all your pets or a chosen few.
 
 Built for **WoW: Forever**.
 Languages: English, Deutsch, Français, Español.
@@ -17,7 +17,7 @@ Languages: English, Deutsch, Français, Español.
 *   **Quiet.** No chat spam.
 
 ## Getting started
-1. Install PermanentPet and log in.
+1. Install PermaPet and log in.
 2. Summon any pet from your pet journal.
 3. That's it. It keeps coming back.
 

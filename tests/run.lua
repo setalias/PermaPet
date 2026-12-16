@@ -1,4 +1,4 @@
--- PermanentPet test suite. Run from the repository root:  lua5.1 tests/run.lua
+-- PermaPet test suite. Run from the repository root:  lua5.1 tests/run.lua
 -- Exits non-zero when any test fails.
 
 package.path = "./tests/?.lua;" .. package.path
@@ -217,7 +217,7 @@ end)
 test("off: nothing comes out", function()
 	local _, state = Start(nil, { enabled = false, current = "BattlePet-0-A", currentSpecies = 1 })
 	eq(state.out, nil)
-	SlashCmdList.PERMANENTPET("on")
+	SlashCmdList.PERMAPET("on")
 	Mock.Later(3)
 	eq(state.out, "BattlePet-0-A")
 end)
@@ -227,6 +227,43 @@ test("settings window builds every page", function()
 	for _, key in ipairs({ "pet", "picks", "when", "help" }) do
 		ns.Settings.Open(key)
 	end
+end)
+
+test("renamed from PermanentPet: settings come over, the old copy goes off, PermaPet waits", function()
+	local state = Mock.DefaultState()
+	state.loadedAddons = { PermanentPet = true }
+	state.oldDB = { version = 1, minimapHide = true }
+	state.oldChar = { mode = "favorite", favorite = "BattlePet-0-B", favoriteSpecies = 2, rotate = 30 }
+	local ns = Mock.Login(state)
+	eq(ns.db.minimapHide, true, "account settings came over")
+	eq(ns.char.mode, "favorite", "character settings came over")
+	eq(ns.char.rotate, 30)
+	eq(ns.char ~= state.oldChar, true, "as a copy")
+	eq(Mock.disabled[1][1], "PermanentPet", "old copy switched off")
+	eq(Mock.disabled[1][2], "Tester", "for this character only")
+	eq(ns.waiting, true)
+	eq(#Mock.chat, 1, "one chat line")
+	eq(Mock.chat[1]:find("new name of PermanentPet", 1, true) ~= nil, true)
+	Mock.Fire("PLAYER_ENTERING_WORLD")
+	Mock.Later(4)
+	eq(#Mock.summons, 0, "the old copy keeps the pet out this session, not PermaPet")
+	-- After the reload: the old copy is off, PermaPet runs on what it took over.
+	local state2 = Mock.DefaultState()
+	state2.savedDB, state2.savedChar = ns.db, ns.char
+	local ns2 = Mock.Login(state2)
+	eq(ns2.waiting, nil)
+	eq(ns2.char.favorite, "BattlePet-0-B")
+	Mock.Fire("PLAYER_ENTERING_WORLD")
+	Mock.Later(4)
+	eq(Mock.summons[1], "BattlePet-0-B")
+end)
+
+test("no old copy: a fresh start, old command name still works", function()
+	local ns = Start(nil, nil)
+	eq(ns.waiting, nil)
+	eq(#Mock.disabled, 0)
+	eq(ns.char.mode, "last")
+	eq(SLASH_PERMAPET3, "/permanentpet")
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

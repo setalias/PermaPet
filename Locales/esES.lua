@@ -1,4 +1,4 @@
--- PermanentPet: Spanish (esES). Keys are the English texts in the code; a missing
+-- PermaPet: Spanish (esES). Keys are the English texts in the code; a missing
 -- line falls back to English. Machine-assisted: a native speaker check is welcome.
 local _, ns = ...
 ns.AddLocale("esES", {
@@ -9,7 +9,7 @@ ns.AddLocale("esES", {
 	["10 minutes"] = "10 minutos",
 	["30 minutes"] = "30 minutos",
 	["A pet comes out at the next safe moment."] = "Una mascota sale en el próximo momento seguro.",
-	["Bind both to keys in the game's Key Bindings, under PermanentPet."] = "Asigna ambas a teclas en las Asignaciones de teclas del juego, bajo PermanentPet.",
+	["Bind both to keys in the game's Key Bindings, under PermaPet."] = "Asigna ambas a teclas en las Asignaciones de teclas del juego, bajo PermaPet.",
 	["Comes back: %s"] = "Vuelve: %s",
 	["Commands"] = "Comandos",
 	["Every command."] = "Todos los comandos.",
@@ -59,4 +59,5 @@ ns.AddLocale("esES", {
 	["You put your pet away, so it stays away until you change zones or summon one."] = "Retiraste tu mascota, así que se queda fuera hasta que cambies de zona o invoques una.",
 	["never in combat"] = "nunca en combate",
 	["random modes only"] = "solo modos al azar",
+	["PermaPet is the new name of PermanentPet. Your settings came over. Type /reload to finish, then delete the old PermanentPet folder."] = "PermaPet es el nuevo nombre de PermanentPet. Tus ajustes se han traspasado. Escribe /reload para terminar y luego borra la carpeta antigua de PermanentPet.",
 })

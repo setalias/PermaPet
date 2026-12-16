@@ -1,4 +1,4 @@
--- PermanentPet: German (deDE). Keys are the English texts in the code; a missing
+-- PermaPet: German (deDE). Keys are the English texts in the code; a missing
 -- line falls back to English. Machine-assisted: a native speaker check is welcome.
 local _, ns = ...
 ns.AddLocale("deDE", {
@@ -9,7 +9,7 @@ ns.AddLocale("deDE", {
 	["10 minutes"] = "10 Minuten",
 	["30 minutes"] = "30 Minuten",
 	["A pet comes out at the next safe moment."] = "Ein Haustier kommt im nächsten sicheren Moment.",
-	["Bind both to keys in the game's Key Bindings, under PermanentPet."] = "Leg beides in der Tastenbelegung des Spiels auf Tasten, unter PermanentPet.",
+	["Bind both to keys in the game's Key Bindings, under PermaPet."] = "Leg beides in der Tastenbelegung des Spiels auf Tasten, unter PermaPet.",
 	["Comes back: %s"] = "Kommt zurück: %s",
 	["Commands"] = "Befehle",
 	["Every command."] = "Alle Befehle.",
@@ -59,4 +59,5 @@ ns.AddLocale("deDE", {
 	["You put your pet away, so it stays away until you change zones or summon one."] = "Du hast dein Haustier weggeschickt, also bleibt es weg, bis du die Zone wechselst oder eins rufst.",
 	["never in combat"] = "nie im Kampf",
 	["random modes only"] = "nur Zufallsmodi",
+	["PermaPet is the new name of PermanentPet. Your settings came over. Type /reload to finish, then delete the old PermanentPet folder."] = "PermaPet ist der neue Name von PermanentPet. Deine Einstellungen wurden übernommen. Gib /reload ein, um abzuschließen, und lösche dann den alten PermanentPet-Ordner.",
 })

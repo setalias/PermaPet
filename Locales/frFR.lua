@@ -1,4 +1,4 @@
--- PermanentPet: French (frFR). Keys are the English texts in the code; a missing
+-- PermaPet: French (frFR). Keys are the English texts in the code; a missing
 -- line falls back to English. Machine-assisted: a native speaker check is welcome.
 local _, ns = ...
 ns.AddLocale("frFR", {
@@ -9,7 +9,7 @@ ns.AddLocale("frFR", {
 	["10 minutes"] = "10 minutes",
 	["30 minutes"] = "30 minutes",
 	["A pet comes out at the next safe moment."] = "Une mascotte sort au prochain moment sûr.",
-	["Bind both to keys in the game's Key Bindings, under PermanentPet."] = "Assignez les deux à des touches dans les Raccourcis du jeu, sous PermanentPet.",
+	["Bind both to keys in the game's Key Bindings, under PermaPet."] = "Assignez les deux à des touches dans les Raccourcis du jeu, sous PermaPet.",
 	["Comes back: %s"] = "Revient : %s",
 	["Commands"] = "Commandes",
 	["Every command."] = "Toutes les commandes.",
@@ -59,4 +59,5 @@ ns.AddLocale("frFR", {
 	["You put your pet away, so it stays away until you change zones or summon one."] = "Vous avez rangé votre mascotte : elle reste rangée jusqu'à ce que vous changiez de zone ou en invoquiez une.",
 	["never in combat"] = "jamais en combat",
 	["random modes only"] = "modes aléatoires uniquement",
+	["PermaPet is the new name of PermanentPet. Your settings came over. Type /reload to finish, then delete the old PermanentPet folder."] = "PermaPet est le nouveau nom de PermanentPet. Vos réglages ont été repris. Tapez /reload pour terminer, puis supprimez l'ancien dossier PermanentPet.",
 })

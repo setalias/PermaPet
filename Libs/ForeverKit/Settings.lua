@@ -2330,9 +2330,10 @@ function Kit.RegisterSuite(entry)
 end
 
 -- The short name on an addon's switcher button: entry.badge, else the capitals of its key
--- (BagsNasty -> BN, PackYerBags -> PYB, FullSend -> FS), at most four letters; PermanentPet -> PET.
--- Addons whose capitals would clash with another's: PermanentPet would be PanicProtocol's PP.
-local SUITE_BADGES = { PermanentPet = "PET" }
+-- (BagsNasty -> BN, PackYerBags -> PYB, FullSend -> FS), at most four letters; PermaPet -> PET.
+-- Addons whose capitals would clash with another's: PermaPet would be PanicProtocol's PP.
+-- PermanentPet is PermaPet's first name, for copies of that version still installed.
+local SUITE_BADGES = { PermaPet = "PET", PermanentPet = "PET" }
 function Kit.SuiteBadge(entry)
 	if type(entry.badge) == "string" and entry.badge ~= "" then
 		return entry.badge

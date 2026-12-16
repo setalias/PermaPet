@@ -1,4 +1,4 @@
--- A small stand-in for the WoW: Forever client, enough to load PermanentPet and drive it.
+-- A small stand-in for the WoW: Forever client, enough to load PermaPet and drive it.
 -- Tests describe the game in a state table (Mock.DefaultState), call Mock.Login(state), then
 -- change the state, fire events and run the poll (Mock.Tick).
 
@@ -186,7 +186,7 @@ function Mock.DefaultState()
 	}
 end
 
--- Installs the game functions PermanentPet uses, reading state.
+-- Installs the game functions PermaPet uses, reading state.
 local function Install(state)
 	frames, timers, tickers = {}, {}, {}
 	Mock.chat = {}
@@ -223,7 +223,12 @@ local function Install(state)
 			return { Cancel = function() end }
 		end,
 	}
-	_G.C_AddOns = { GetAddOnMetadata = function() return "@project-version@" end }
+	Mock.disabled = {}
+	_G.C_AddOns = {
+		GetAddOnMetadata = function() return "@project-version@" end,
+		IsAddOnLoaded = function(name) return (state.loadedAddons or {})[name] == true end,
+		DisableAddOn = function(name, character) Mock.disabled[#Mock.disabled + 1] = { name, character } end,
+	}
 	_G.UnitName = function() return "Tester" end
 	_G.UnitFullName = function() return "Tester", "Realm" end
 	_G.GetRealmName = function() return "Realm" end
@@ -298,14 +303,17 @@ local function Install(state)
 		end,
 	}
 	_G.LibStub = nil
-	_G.PermanentPetDB = state.savedDB
-	_G.PermanentPetCharDB = state.savedChar
+	_G.PermaPetDB = state.savedDB
+	_G.PermaPetCharDB = state.savedChar
+	-- The addon under its first name, when a test has it installed.
+	_G.PermanentPetDB = state.oldDB
+	_G.PermanentPetCharDB = state.oldChar
 end
 
 -- The TOC's files, in order.
 local function TocFiles(root)
 	local files = {}
-	for line in io.lines(root .. "PermanentPet.toc") do
+	for line in io.lines(root .. "PermaPet.toc") do
 		line = line:gsub("\r", "")
 		if line ~= "" and not line:match("^#") then
 			files[#files + 1] = line
@@ -322,7 +330,7 @@ function Mock.Login(state, root)
 	for _, file in ipairs(TocFiles(root)) do
 		local chunk, err = loadfile(root .. file:gsub("\\", "/"))
 		assert(chunk, err)
-		chunk("PermanentPet", ns)
+		chunk("PermaPet", ns)
 	end
 	Mock.Fire("PLAYER_LOGIN")
 	Mock.ns = ns
