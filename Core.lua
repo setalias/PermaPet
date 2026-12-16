@@ -267,11 +267,16 @@ ns.On("PLAYER_LOGIN", function()
 	ns.InitDB()
 	if ns.OldCopyRuns() then
 		ns.MoveKeys()
-		-- Settings taken over; the old copy goes off for this character from the next login. Until
+		-- Settings taken over (once; later logins keep PermaPet's own). The old copy goes off for this
+		-- character from the next login, asked again at each login it still runs. Until
 		-- then it keeps the pet out and PermaPet waits, so two addons never summon at once.
-		local disable = _G.C_AddOns and _G.C_AddOns.DisableAddOn
-		if type(disable) == "function" then
-			pcall(disable, OLD, UnitName("player"))
+		-- The game names a character here by its GUID (as its own AddOns list does), not its name.
+		local addons = _G.C_AddOns
+		if type(addons.DisableAddOn) == "function" then
+			pcall(addons.DisableAddOn, OLD, UnitGUID("player"))
+		end
+		if type(addons.SaveAddOns) == "function" then
+			pcall(addons.SaveAddOns)
 		end
 		ns.waiting = true
 		ns.SayMoved()

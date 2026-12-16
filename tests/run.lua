@@ -246,7 +246,8 @@ test("renamed from PermanentPet: settings come over, the old copy goes off, Perm
 	eq(ns.char.rotate, 30)
 	eq(ns.char ~= state.oldChar, true, "as a copy")
 	eq(Mock.disabled[1][1], "PermanentPet", "old copy switched off")
-	eq(Mock.disabled[1][2], "Tester", "for this character only")
+	eq(Mock.disabled[1][2], "Player-1-0000ABCD", "for this character only, by GUID")
+	eq(Mock.addonsSaved, true, "and saved")
 	eq(ns.waiting, true)
 	eq(#Mock.chat, 1, "one chat line")
 	eq(Mock.chat[1]:find("new name of PermanentPet", 1, true) ~= nil, true)
@@ -262,6 +263,17 @@ test("renamed from PermanentPet: settings come over, the old copy goes off, Perm
 	Mock.Fire("PLAYER_ENTERING_WORLD")
 	Mock.Later(4)
 	eq(Mock.summons[1], "BattlePet-0-B")
+end)
+
+test("old copy still on at a later login: PermaPet keeps its own settings and asks again", function()
+	local state = Mock.DefaultState()
+	state.loadedAddons = { PermanentPet = true }
+	state.oldChar = { mode = "all" }
+	state.savedChar = { mode = "favorite", favorite = "BattlePet-0-B", favoriteSpecies = 2 }
+	local ns = Mock.Login(state)
+	eq(ns.char.mode, "favorite", "its own settings win")
+	eq(Mock.disabled[1][1], "PermanentPet", "asked to switch the old copy off again")
+	eq(ns.waiting, true)
 end)
 
 test("no old copy: a fresh start, old command name still works", function()

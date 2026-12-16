@@ -244,8 +244,10 @@ local function Install(state)
 		GetAddOnMetadata = function() return "@project-version@" end,
 		IsAddOnLoaded = function(name) return (state.loadedAddons or {})[name] == true end,
 		DisableAddOn = function(name, character) Mock.disabled[#Mock.disabled + 1] = { name, character } end,
+		SaveAddOns = function() Mock.addonsSaved = true end,
 	}
 	_G.UnitName = function() return "Tester" end
+	_G.UnitGUID = function() return "Player-1-0000ABCD" end
 	_G.UnitFullName = function() return "Tester", "Realm" end
 	_G.GetRealmName = function() return "Realm" end
 	_G.GetNormalizedRealmName = function() return "Realm" end

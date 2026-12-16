@@ -19,6 +19,7 @@ globals = {
 
 -- Game API the addon reads.
 read_globals = {
+	"UnitGUID",
 	"UnitName",
 	"LibStub",
 	"C_PetJournal",
