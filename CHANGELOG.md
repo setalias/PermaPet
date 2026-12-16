@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
 - Pet page: My picks now comes before the minimap setting.
 
