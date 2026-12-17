@@ -207,6 +207,58 @@ test("failed summons back off instead of spamming", function()
 	eq(#Mock.summons <= 4, true, "at most a few tries in 30 seconds, got " .. #Mock.summons)
 end)
 
+test("previous pet: brings back the one before, again goes back further", function()
+	local ns, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	eq(state.out, "BattlePet-0-A")
+	state.out = "BattlePet-0-B" -- summoned by hand
+	Mock.Later(1)
+	state.out = "BattlePet-0-C"
+	Mock.Later(1)
+	ns.Keeper.Back()
+	Mock.Later(1)
+	eq(state.out, "BattlePet-0-B", "one back")
+	eq(ns.char.current, "BattlePet-0-B")
+	ns.Keeper.Back()
+	Mock.Later(1)
+	eq(state.out, "BattlePet-0-C", "back again swaps the two")
+	eq(#ns.char.history <= 5, true)
+end)
+
+test("your target's pet: your own copy comes out", function()
+	local ns, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
+	state.targetSpecies = 4
+	eq(ns.Keeper.Target(), "ok")
+	Mock.Later(1)
+	eq(state.out, "BattlePet-0-D")
+	state.targetSpecies = 99
+	eq(ns.Keeper.Target(), "missing")
+	state.targetSpecies = nil
+	eq(ns.Keeper.Target(), "notpet")
+	eq(state.out, "BattlePet-0-D", "nothing changed")
+end)
+
+test("random pet that won't come out: another one is tried", function()
+	local state = Mock.DefaultState()
+	state.stuck["BattlePet-0-A"] = true
+	local ns = Start(state, { mode = "all", current = "BattlePet-0-A", currentSpecies = 1 })
+	for _ = 1, 8 do
+		Mock.Later(3)
+	end
+	eq(state.out ~= nil and state.out ~= "BattlePet-0-A", true, "another pet is out")
+	eq(ns.char.current, state.out)
+end)
+
+test("timer: time played counts over logout", function()
+	local ns, state = Start(nil, { mode = "all", rotate = 10, current = "BattlePet-0-A", currentSpecies = 1,
+		rotateDone = 590 })
+	Mock.Later(5)
+	eq(state.out, "BattlePet-0-A", "not yet")
+	Mock.Later(6)
+	Mock.Later(3)
+	eq(state.out ~= "BattlePet-0-A", true, "swapped once the saved time ran out")
+	eq(ns.char.rotateDone < 60, true, "counter starts over")
+end)
+
 test("no chat lines on their own", function()
 	local _, state = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
 	state.out = nil

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Previous pet: a key and /ppet back bring back the pet you had before. Press again to go further back.
+- Your target's pet: target any companion pet, press the key or type /ppet target, and your own copy comes out.
+
+### Changed
+- A random pet that won't come out (a cooldown, a holiday pet) is swapped for another one from your pool.
+- The "new pet every so often" timer now counts time played across logins, so short sessions still get a new pet.
+
 ## 1.2.0
 
 ### Changed

@@ -66,6 +66,8 @@ local CHAR_DEFAULTS = {
 	skipPvP = false, -- no summons in battlegrounds and arenas
 	skipInstance = false, -- no summons in dungeons and raids
 	respectDismiss = true, -- a pet you put away stays away until you zone or summon one
+	history = {}, -- pets out before the current one, newest first: { guid, species } (Previous pet)
+	rotateDone = 0, -- seconds played toward the next timed random pet (kept over logout)
 }
 ns.CHAR_DEFAULTS = CHAR_DEFAULTS
 
@@ -135,6 +137,8 @@ function ns.Help()
 	return {
 		L["/ppet - open or close settings"],
 		L["/ppet random - summon another random pet now"],
+		L["/ppet back - bring back the pet you had before"],
+		L["/ppet target - summon the pet you are targeting, if you have it"],
 		L["/ppet on, /ppet off - keep pets out, or stop"],
 	}
 end
@@ -160,6 +164,17 @@ local COMMANDS = {
 	new = function()
 		ns.Keeper.Next()
 	end,
+	back = function()
+		ns.Keeper.Back()
+	end,
+	target = function()
+		local result = ns.Keeper.Target()
+		if result == "notpet" then
+			ns.Print(L["Target a companion pet first."])
+		elseif result == "missing" then
+			ns.Print(L["You don't have that pet."])
+		end
+	end,
 	on = function()
 		ns.SetEnabled(true)
 		ns.Print(L["Keeping your pet out."])
@@ -182,6 +197,8 @@ COMMANDS.settings = COMMANDS[""]
 COMMANDS.config = COMMANDS[""]
 COMMANDS.next = COMMANDS.new
 COMMANDS.random = COMMANDS.new
+COMMANDS.previous = COMMANDS.back
+COMMANDS.prev = COMMANDS.back
 ns.COMMANDS = COMMANDS
 
 SLASH_PERMAPET1 = "/permapet"
@@ -203,6 +220,20 @@ end
 function PermaPet_Next()
 	if ns.char and not ns.waiting then
 		Safe("next", ns.Keeper.Next)
+	end
+end
+
+-- The "Previous pet" key.
+function PermaPet_Back()
+	if ns.char and not ns.waiting then
+		Safe("back", ns.Keeper.Back)
+	end
+end
+
+-- The "Summon your target's pet" key (quiet when there is nothing to do).
+function PermaPet_Target()
+	if ns.char and not ns.waiting then
+		Safe("target", ns.Keeper.Target)
 	end
 end
 

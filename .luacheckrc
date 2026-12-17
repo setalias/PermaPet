@@ -8,6 +8,8 @@ globals = {
 	"PermaPetCharDB",
 	"PermaPet_Next",
 	"PermaPet_Toggle",
+	"PermaPet_Back",
+	"PermaPet_Target",
 	"SLASH_PERMAPET1",
 	"SLASH_PERMAPET2",
 	"SLASH_PERMAPET3",
@@ -15,6 +17,8 @@ globals = {
 	"BINDING_HEADER_PERMAPET",
 	"BINDING_NAME_PERMAPET_NEXT",
 	"BINDING_NAME_PERMAPET_TOGGLE",
+	"BINDING_NAME_PERMAPET_BACK",
+	"BINDING_NAME_PERMAPET_TARGET",
 }
 
 -- Game API the addon reads.

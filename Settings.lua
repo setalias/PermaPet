@@ -14,6 +14,8 @@ local BANNER_W, BANNER_H = 760, 256
 
 BINDING_HEADER_PERMAPET = "PermaPet"
 BINDING_NAME_PERMAPET_NEXT = L["Summon another pet"]
+BINDING_NAME_PERMAPET_BACK = L["Previous pet"]
+BINDING_NAME_PERMAPET_TARGET = L["Summon your target's pet"]
 BINDING_NAME_PERMAPET_TOGGLE = L["Keep pets out on or off"]
 
 local RANDOM = { all = true, picks = true, starred = true }
@@ -227,7 +229,7 @@ local function BuildPet(page)
 			C_Timer.After(0.5, Refresh)
 		end },
 	})
-	page:Text(L["Bind both to keys in the game's Key Bindings, under PermaPet."])
+	page:Text(L["Bind these and more to keys in the game's Key Bindings, under PermaPet."])
 	-- Shows in the nav under Pet with the page's other sections.
 	page:Section(L["My picks"])
 	page:Text(L["Tick the pets to pick from. With none ticked, all your pets are in."])

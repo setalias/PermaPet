@@ -2,6 +2,12 @@
 	<Binding name="PERMAPET_NEXT" header="PERMAPET" category="ADDONS">
 		PermaPet_Next()
 	</Binding>
+	<Binding name="PERMAPET_BACK" category="ADDONS">
+		PermaPet_Back()
+	</Binding>
+	<Binding name="PERMAPET_TARGET" category="ADDONS">
+		PermaPet_Target()
+	</Binding>
 	<Binding name="PERMAPET_TOGGLE" category="ADDONS">
 		PermaPet_Toggle()
 	</Binding>

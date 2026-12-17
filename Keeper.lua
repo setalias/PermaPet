@@ -17,6 +17,8 @@ local POLL = 1 -- seconds between looks
 local SETTLE = 3 -- seconds to wait after a loading screen (the journal fills in)
 local TRIES = 3 -- failed summons in a row before a longer pause
 local BACKOFF = 20 -- that pause, in seconds
+local REROLLS = 3 -- random pets tried in a row before that pause, when one will not come out
+local HISTORY = 5 -- pets remembered for "Previous pet"
 
 -- What happened since the last look.
 local state = {
@@ -25,7 +27,8 @@ local state = {
 	waitUntil = 0, -- no summons before this time (loading screens)
 	lastSeen = nil, -- GUID out at the last look
 	tries = 0, -- summons in a row that brought nothing out
-	lastNew = 0, -- when the last new random pet came out (for the timer)
+	rerolls = 0, -- random pets given up on in a row (one would not come out)
+	lastTick = nil, -- when the timer last counted (GetTime), nil after a loading screen
 }
 Keeper.state = state -- for tests and the settings page
 
@@ -82,9 +85,29 @@ function Keeper.Random(mode, notGuid)
 	return pick
 end
 
--- Remembers this pet as the one that comes back.
+-- Puts the pet that was the one to come back at the top of the history (for "Previous pet").
+local function PushHistory(guid, species)
+	if type(guid) ~= "string" or guid == "" then
+		return
+	end
+	local history = ns.char.history
+	for i = #history, 1, -1 do
+		if type(history[i]) ~= "table" or history[i].guid == guid then
+			table.remove(history, i)
+		end
+	end
+	table.insert(history, 1, { guid = guid, species = species or 0 })
+	while #history > HISTORY do
+		table.remove(history)
+	end
+end
+
+-- Remembers this pet as the one that comes back (the one before it goes into the history).
 local function Remember(pet)
 	if pet then
+		if ns.char.current ~= pet.guid then
+			PushHistory(ns.char.current, ns.char.currentSpecies)
+		end
 		ns.char.current = pet.guid
 		ns.char.currentSpecies = pet.species or 0
 	end
@@ -204,6 +227,7 @@ function Keeper.Observe(out)
 			Remember(ns.Pets.Info(out) or { guid = out, species = 0 })
 			state.paused = false
 			state.tries = 0
+			state.rerolls = 0
 		end
 		state.lastSeen = out
 	end
@@ -232,6 +256,17 @@ function Keeper.Check()
 	elseif act == "summon" then
 		if state.tries >= TRIES then
 			state.tries = 0
+			-- A random pet that will not come out (a pet with a cooldown, a holiday pet): try
+			-- another one from the pool, a few times, before the longer pause.
+			if RANDOM[ns.char.mode] and state.rerolls < REROLLS and #Keeper.Pool(ns.char.mode) > 1 then
+				state.rerolls = state.rerolls + 1
+				local other = Keeper.Random(ns.char.mode, wanted.guid)
+				Remember(other)
+				state.swap = true
+				state.waitUntil = Now() + 1
+				return
+			end
+			state.rerolls = 0
 			state.waitUntil = Now() + BACKOFF
 			return
 		end
@@ -241,15 +276,17 @@ function Keeper.Check()
 	Keeper.Timer()
 end
 
--- The "new random pet every N minutes" timer: asks for a swap once it is due.
+-- The "new random pet every N minutes" timer: asks for a swap once it is due. It counts time
+-- played with a pet out, kept over logout (char.rotateDone), so short sessions still get there.
 function Keeper.Timer()
 	local minutes = ns.char.rotate
-	if not (minutes and minutes > 0 and RANDOM[ns.char.mode]) or not state.lastSeen then
+	local last = state.lastTick
+	state.lastTick = Now()
+	if not (minutes and minutes > 0 and RANDOM[ns.char.mode]) or not state.lastSeen or not last then
 		return
 	end
-	if state.lastNew == 0 then
-		state.lastNew = Now()
-	elseif Now() - state.lastNew >= minutes * 60 then
+	ns.char.rotateDone = (tonumber(ns.char.rotateDone) or 0) + math.max(0, Now() - last)
+	if ns.char.rotateDone >= minutes * 60 then
 		Keeper.Next(true)
 	end
 end
@@ -269,10 +306,54 @@ function Keeper.Next(quiet)
 	state.swap = true
 	state.paused = false
 	state.tries = 0
-	state.lastNew = Now()
+	state.rerolls = 0
+	ns.char.rotateDone = 0
 	if not quiet then
 		Keeper.Check()
 	end
+end
+
+-- Brings out a pet you own on purpose (Previous pet, your target's pet).
+local function CallOut(pet)
+	Keeper.Observe(ns.Pets.Summoned()) -- a pet that came out since the last look is noted first
+	Remember(pet)
+	state.swap = true
+	state.paused = false
+	state.tries = 0
+	state.rerolls = 0
+	Keeper.Check()
+end
+
+-- Brings back the pet you had before this one (again to go back further). Returns the pet or nil.
+function Keeper.Back()
+	Keeper.Observe(ns.Pets.Summoned())
+	for _, old in ipairs(ns.char.history) do
+		local pet = type(old) == "table" and ns.Pets.Find(old.guid, old.species)
+		if pet and pet.guid ~= ns.char.current then
+			CallOut(pet)
+			return pet
+		end
+	end
+	return nil
+end
+
+-- Summons your own copy of the companion pet you are targeting (yours or another player's).
+-- Returns "ok", "notpet" (the target is no companion pet) or "missing" (you don't have it).
+function Keeper.Target()
+	local species
+	if type(_G.UnitBattlePetSpeciesID) == "function" then
+		local ok, id = pcall(_G.UnitBattlePetSpeciesID, "target")
+		species = ok and ns.Number(id) or nil
+	end
+	if not species or species == 0 then
+		return "notpet"
+	end
+	local pet = ns.Pets.Find(nil, species)
+	if not pet then
+		return "missing"
+	end
+	CallOut(pet)
+	return "ok"
 end
 
 -- You put the pet away yourself.
@@ -288,6 +369,7 @@ function Keeper.PlayerSummoned()
 	state.paused = false
 	state.swap = false
 	state.tries = 0
+	state.rerolls = 0
 end
 
 -- A setting changed: look again now.
@@ -308,6 +390,7 @@ end
 function Keeper.Setup()
 	ns.On("PLAYER_ENTERING_WORLD", function()
 		Settle(SETTLE)
+		state.lastTick = nil -- a loading screen does not count toward the timer
 		state.paused = false
 		state.tries = 0
 	end)

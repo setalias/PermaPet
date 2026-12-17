@@ -176,6 +176,8 @@ function Mock.DefaultState()
 		instance = "none",
 		out = nil, -- GUID of the pet out
 		summonFails = false, -- summons do nothing (a stun, the global cooldown)
+		stuck = {}, -- [GUID] = true: this pet never comes out (a cooldown, a holiday pet)
+		targetSpecies = nil, -- species of the companion pet you target
 		pets = {
 			{ guid = "BattlePet-0-A", species = 1, name = "Ancona Chicken" },
 			{ guid = "BattlePet-0-B", species = 2, name = "Bombay Cat", starred = true },
@@ -252,6 +254,9 @@ local function Install(state)
 	_G.GetRealmName = function() return "Realm" end
 	_G.GetNormalizedRealmName = function() return "Realm" end
 	_G.UnitIsDeadOrGhost = function() return state.dead end
+	_G.UnitBattlePetSpeciesID = function(unit)
+		return unit == "target" and state.targetSpecies or nil
+	end
 	_G.UnitIsFeignDeath = function() return false end
 	_G.UnitOnTaxi = function() return state.taxi end
 	_G.UnitInVehicle = function() return state.vehicle end
@@ -311,7 +316,7 @@ local function Install(state)
 				return
 			end
 			Mock.summons[#Mock.summons + 1] = guid
-			if not state.summonFails then
+			if not state.summonFails and not state.stuck[guid] then
 				state.out = guid
 			end
 		end,
