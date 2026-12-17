@@ -585,32 +585,48 @@ test("Hunter: feeding turned off, or no food it eats", function()
 	eq(b:IsShown(), false, "no icon for hunger with feeding off")
 end)
 
-test("Menu: Companions, Warlock, Hunter, Commands; another class's section is off for good", function()
-	local ALL = "PermaPet,Companions,Warlock,Hunter,PermaPet"
-	local function Power(ns, group)
-		for _, def in ipairs(ns.Settings.Window().defs) do
-			if def.group == group then
-				return def.power
-			end
-		end
-	end
+test("Menu: Companions, Warlock, Hunter as headings; another class's is off for good; folds", function()
 	local ns = Lock()
 	local keys, groups = Defs(ns)
-	assert(keys.warlock and keys.dungeons and keys.warlockicon and keys.hunter and keys.huntericon, "all pages")
-	eq(table.concat(groups, ","), ALL)
+	local win = ns.Settings.Window()
+	eq(table.concat(groups, ","), "PermaPet,PermaPet", "only the hidden heading and the one over Commands")
+	assert(keys.pet.power and keys.warlock.power and keys.hunter.power, "each a heading with power")
+	eq(keys.dungeons, nil, "no extra pages")
 	for _, key in ipairs({ "pet", "companion", "warlock", "dungeons", "warlockicon", "hunter", "huntericon", "help",
 		"classpet" }) do
 		ns.Settings.Open(key)
 	end
 	eq(ns.lastError, nil)
-	eq(Power(ns, "Warlock").unavailable(), nil, "a Warlock's own section")
-	eq(Power(ns, "Hunter").unavailable(), "Only for Hunters.", "greyed out on a Warlock")
-	eq(ns.Settings.Window():IsOff(keys.hunter), true, "the Hunter pages are off")
-	eq(ns.Settings.Window():IsOff(keys.warlock), false)
+	eq(keys.warlock.power.unavailable(), nil, "a Warlock's own section")
+	eq(keys.hunter.power.unavailable(), "Only for Hunters.", "greyed out on a Warlock")
+	eq(win:IsOff(keys.hunter), true, "the Hunter page is off")
+	eq(win:IsOff(keys.warlock), false)
+	-- Folding: Warlock and Hunter start folded, Companions open; each is remembered.
+	ns.char.navFolded = nil
+	eq(win:Folded(keys.pet), false)
+	eq(win:Folded(keys.warlock), true)
+	eq(win:Folded(keys.hunter), true)
+	win:SetFolded(keys.warlock, false)
+	eq(win:Folded(keys.warlock), false, "unfolded")
+	eq(ns.char.navFolded.warlock, false, "saved")
+	-- The Warlock page's sections and one reset for its three tables.
+	ns.Settings.Open("warlock")
+	local page = win.pages.warlock
+	local labels = {}
+	for _, sec in ipairs(page.sections) do
+		labels[#labels + 1] = sec.label
+	end
+	eq(table.concat(labels, ","), "Demonic Sacrifice,Dungeons and raids,Icon,Key")
+	ns.char.warlockIcon.shards = false
+	ns.char.warlockDungeon.on = true
+	page:Refresh()
+	local undo = page:ResetToDefaults()
+	eq(#undo, 2, "both tables reset")
+	eq(ns.char.warlockIcon.shards, true)
+	eq(ns.char.warlockDungeon.on, false)
 	local hns = Lock("HUNTER", HUNTER)
-	keys, groups = Defs(hns)
-	eq(table.concat(groups, ","), ALL)
-	eq(Power(hns, "Warlock").unavailable(), "Only for Warlocks.")
+	keys = Defs(hns)
+	eq(keys.warlock.power.unavailable(), "Only for Warlocks.")
 	eq(hns.Settings.Window():IsOff(keys.warlock), true)
 	local pns = Lock("PRIEST", {})
 	eq(_G.PermaPetClassPet, nil, "no button")

@@ -339,6 +339,18 @@ local function KeepDropdown(page, db, enabled)
 		end, nil, enabled)
 end
 
+-- A checkbox for ns.char[name][key]. onChange (optional) runs after a change.
+local function Flag(page, name, key, label, note, onChange)
+	return page:Check(label, note, function()
+		return ns.char[name][key] == true
+	end, function(v)
+		ns.char[name][key] = v and true or false
+		if onChange then
+			onChange()
+		end
+	end)
+end
+
 -- The Key section: the bound key, and the macro line for an action bar.
 local function AddKey(page)
 	page:Section(L["Key"])
@@ -351,11 +363,11 @@ local function AddKey(page)
 	page:Text(L["For an action bar button, make a macro with this line: /click PermaPetClassPet"])
 end
 
--- The Icon section: unlock, reset spot, EllesmereUI's unlock mode.
-local function AddMoving(page)
-	page:Section(L["Moving"])
+-- Moving the icon: unlock, EllesmereUI's unlock mode (ns.char[name].eui), reset spot.
+local function AddMoving(page, name)
 	page:Check(L["Unlock the icon to move it"], nil, ns.ClassPet.IsUnlocked, ns.ClassPet.SetUnlocked)
-	page:Toggle("eui", L["Unlock with EllesmereUI"], L["The icon unlocks and locks along with EllesmereUI's unlock mode."])
+	Flag(page, name, "eui", L["Unlock with EllesmereUI"],
+		L["The icon unlocks and locks along with EllesmereUI's unlock mode."])
 	page:Buttons({
 		{ L["Reset spot"], 110, function()
 			ns.ClassPet.ResetSpot()
@@ -363,68 +375,57 @@ local function AddMoving(page)
 	})
 end
 
--- Warlock > Demonic Sacrifice: the demon, the one to keep out, Fel Domination, the key.
+-- The Warlock page: Demonic Sacrifice (the demon, the one to keep out, Fel Domination), a second
+-- pair for dungeons and raids, the icon, the key.
 local function BuildWarlock(page)
-	local db = function()
+	local main = function()
 		return ns.char.warlock
+	end
+	local dungeon = function()
+		return ns.char.warlockDungeon
 	end
 	page:Section(L["Demonic Sacrifice"])
 	page:Text(L["Pick the buff you want. Your key summons that demon, and pressed again it sacrifices it."])
-	DemonPicker(page, db)
+	DemonPicker(page, main)
 	local noTalent = page:Text("")
 	noTalent.refresh = function()
 		noTalent.fs:SetText(ns.ClassPet.Known("sacrifice") and ""
 			or L["You don't have Demonic Sacrifice, so the key only summons your demon."])
 	end
-	KeepDropdown(page, db)
-	page:Toggle("felDom", L["Fel Domination first in a fight"],
+	KeepDropdown(page, main)
+	Flag(page, "warlock", "felDom", L["Fel Domination first in a fight"],
 		L["The summon is much faster. Out of a fight it takes its normal time."], ns.ClassPet.Update)
+
+	page:Section(L["Dungeons and raids"])
+	local function On()
+		return dungeon().on == true
+	end
+	Flag(page, "warlockDungeon", "on", L["Use another pair in dungeons and raids"],
+		L["Back to your usual pair when you leave."], ns.ClassPet.Update)
+	DemonPicker(page, dungeon)
+	KeepDropdown(page, dungeon, On)
+
+	page:Section(L["Icon"])
+	Flag(page, "warlockIcon", "on", L["Show an icon while the buff is gone"],
+		L["Out of combat only. Click it to summon or sacrifice."], ns.ClassPet.Update)
+	Flag(page, "warlockIcon", "shards", L["Show my Soul Shard count on it"], nil, ns.ClassPet.Update)
+	AddMoving(page, "warlockIcon")
 	AddKey(page)
 end
 
--- Warlock > Dungeons: a second pair inside dungeons and raids.
-local function BuildDungeons(page)
-	local db = function()
-		return ns.char.warlockDungeon
-	end
-	local function On()
-		return db().on == true
-	end
-	page:Section(L["Dungeons and raids"])
-	page:Check(L["Use another pair in dungeons and raids"], L["Back to your usual pair when you leave."], On,
-		function(v)
-			db().on = v and true or false
-			ns.ClassPet.Update()
-		end)
-	DemonPicker(page, db)
-	KeepDropdown(page, db, On)
-end
-
--- Warlock > Icon: the icon while the buff is gone, the Soul Shard count, moving it.
-local function BuildWarlockIcon(page)
-	page:Section(L["Icon"])
-	page:Toggle("on", L["Show an icon while the buff is gone"],
-		L["Out of combat only. Click it to summon or sacrifice."], ns.ClassPet.Update)
-	page:Toggle("shards", L["Show my Soul Shard count on it"], nil, ns.ClassPet.Update)
-	AddMoving(page)
-end
-
--- Hunter > Pet key: what the key does, feeding, the key.
+-- The Hunter page: what the key does, feeding, the icon, the key.
 local function BuildHunter(page)
 	page:Section(L["Your pet"])
 	page:Text(L["One key calls your pet, revives it when it's dead, and mends it when it's out."])
-	page:Toggle("feed", L["Feed my pet when it's not happy"],
+	Flag(page, "hunter", "feed", L["Feed my pet when it's not happy"],
 		L["Out of combat, the key feeds it food from your bags that it eats."], ns.ClassPet.Update)
-	AddKey(page)
-end
 
--- Hunter > Icon: the icon while the pet is hungry, gone or dead, the loyalty line, moving it.
-local function BuildHunterIcon(page)
 	page:Section(L["Icon"])
-	page:Toggle("on", L["Show an icon when my pet needs me"],
+	Flag(page, "hunterIcon", "on", L["Show an icon when my pet needs me"],
 		L["Out of combat, when it's hungry, gone or dead. Click it to feed, call or revive."], ns.ClassPet.Update)
-	page:Toggle("loyalty", L["Say when my pet is losing loyalty"], L["A line on the icon's tooltip."])
-	AddMoving(page)
+	Flag(page, "hunterIcon", "loyalty", L["Say when my pet is losing loyalty"], L["A line on the icon's tooltip."])
+	AddMoving(page, "hunterIcon")
+	AddKey(page)
 end
 
 -- The Commands page.
@@ -435,15 +436,20 @@ local function BuildHelp(page)
 	end
 end
 
--- A page whose settings are ns.char[name], so "Reset page" touches only those.
-local function Own(def, name)
-	def.db = function()
-		return ns.char[name]
+-- "Reset page" for the saved tables ns.char[name] of each name, and only those.
+local function Resets(...)
+	local out = {}
+	for i, name in ipairs({ ... }) do
+		out[i] = {
+			db = function()
+				return ns.char[name]
+			end,
+			defaults = function()
+				return ns.ClassPet.TABLES[name]
+			end,
+		}
 	end
-	def.defaults = function()
-		return ns.ClassPet.TABLES[name]
-	end
-	return def
+	return out
 end
 
 -- A power button for ns.char.classPower[key]. On a character of another class it stays off and
@@ -463,28 +469,27 @@ local function ClassPower(key, class, only)
 	}
 end
 
--- The pages: Companions, Warlock, Hunter (greyed out on other classes), then Commands. Each
--- section has its own power button.
+-- The pages: Companions, Warlock, Hunter, each its own heading with a power button and its
+-- sections under it (Warlock and Hunter start folded; greyed out on other classes), then Commands.
 local function Pages()
 	return {
 		{ group = "PermaPet" }, -- the window's own heading, not shown
-		{ group = L["Companions"], power = {
-			get = function()
-				return ns.char.enabled ~= false
-			end,
-			set = function(on)
-				ns.SetEnabled(on)
-			end,
-		} },
-		{ key = "pet", label = L["Companion"], build = BuildPet, aliases = { "companion", "picks", "when" } },
-		{ group = L["Warlock"], power = ClassPower("warlock", "WARLOCK", L["Only for Warlocks."]) },
-		Own({ key = "warlock", label = L["Demonic Sacrifice"], build = BuildWarlock,
-			aliases = { "classpet", "demon", "sacrifice" } }, "warlock"),
-		Own({ key = "dungeons", label = L["Dungeons"], build = BuildDungeons }, "warlockDungeon"),
-		Own({ key = "warlockicon", label = L["Icon"], build = BuildWarlockIcon }, "warlockIcon"),
-		{ group = L["Hunter"], power = ClassPower("hunter", "HUNTER", L["Only for Hunters."]) },
-		Own({ key = "hunter", label = L["Pet key"], build = BuildHunter }, "hunter"),
-		Own({ key = "huntericon", label = L["Icon"], build = BuildHunterIcon }, "hunterIcon"),
+		{ key = "pet", label = L["Companions"], build = BuildPet, aliases = { "companion", "picks", "when" },
+			power = {
+				get = function()
+					return ns.char.enabled ~= false
+				end,
+				set = function(on)
+					ns.SetEnabled(on)
+				end,
+			} },
+		{ key = "warlock", label = L["Warlock"], build = BuildWarlock, collapsed = true,
+			power = ClassPower("warlock", "WARLOCK", L["Only for Warlocks."]),
+			reset = Resets("warlock", "warlockDungeon", "warlockIcon"),
+			aliases = { "classpet", "demon", "sacrifice", "dungeons", "warlockicon" } },
+		{ key = "hunter", label = L["Hunter"], build = BuildHunter, collapsed = true,
+			power = ClassPower("hunter", "HUNTER", L["Only for Hunters."]),
+			reset = Resets("hunter", "hunterIcon"), aliases = { "huntericon" } },
 		{ group = "PermaPet" },
 		{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
 	}

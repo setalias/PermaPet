@@ -5,6 +5,7 @@
 ### Changed
 - The menu's Pets section is now Companions, so it doesn't mix up with Warlock and Hunter pets.
 - Warlock and Hunter sections always show. On a character of another class they're greyed out and can't be turned on.
+- Companions, Warlock and Hunter are each one page now, with their parts listed under them in the menu. Click a section's name to fold it away or bring it back. Warlock and Hunter start folded.
 
 ## 1.3.0-beta2
 

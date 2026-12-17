@@ -42,6 +42,12 @@
 -- for Warlocks."), the group stays off, its power button does nothing, and the text shows in the
 -- button's tooltip and as the page's subtitle.
 --
+-- A page def may carry power itself (same fields): then the page is its own heading in the nav,
+-- gold, with the power button beside it, and the page's sections listed under it. A click opens
+-- the page; a click on the open one folds its sections away or brings them back. collapsed = true
+-- starts it folded; the window remembers each fold. reset = { { db = fn, defaults = table }, ... }
+-- lets one page reset several saved tables.
+--
 -- Finding things. The search box over the nav looks through every page's rows, headings, buttons
 -- and tables; a click on a result opens its page, scrolls to the row and flashes it. Under the
 -- page that is open, the nav lists that page's sections when it is long enough to scroll: a
@@ -1236,10 +1242,19 @@ local function PowerOn(group)
 	return group.power.get() and Unavailable(group) == nil and true or false
 end
 
--- True when the page's group has a power button that is off.
-function Window:IsOff(def)
+-- The def whose power button rules page def: the page's own, else its group's, else nil.
+function Window:PowerOf(def)
+	if def.power then
+		return def
+	end
 	local group = self:GroupOf(def)
-	return group ~= nil and group.power ~= nil and not PowerOn(group)
+	return group and group.power and group or nil
+end
+
+-- True when the power button over the page (its own or its group's) is off.
+function Window:IsOff(def)
+	local owner = self:PowerOf(def)
+	return owner ~= nil and not PowerOn(owner)
 end
 
 -- Brings the nav, subtitle and footer up to date for groups that are switched off: dim
@@ -1250,7 +1265,9 @@ function Window:PaintPower()
 	end
 	for def, b in pairs(self.powerButtons) do
 		b.Paint()
-		b.heading:SetAlpha(PowerOn(def) and 1 or 0.45)
+		if b.heading then
+			b.heading:SetAlpha(PowerOn(def) and 1 or 0.45)
+		end
 	end
 	self:PaintHeads()
 	local page = self.current and self.pages[self.current]
@@ -1258,9 +1275,10 @@ function Window:PaintPower()
 		local off = self:IsOff(page.def)
 		page.content:SetAlpha(off and 0.35 or 1)
 		page.blocker:SetShown(off)
-		local group = off and self:GroupOf(page.def)
+		local owner = off and self:PowerOf(page.def)
 		self.frame.subtitle:SetText(off
-			and (Unavailable(group) or Kit.L["%s is off. Turn it on with the power button in the menu."]:format(group.group))
+			and (Unavailable(owner) or Kit.L["%s is off. Turn it on with the power button in the menu."]:format(
+				owner.group or owner.label))
 			or (page.def.subtitle or ""))
 	end
 	for i, d in ipairs(self.footer or {}) do
@@ -1504,16 +1522,30 @@ function Window:NavButton(nav, def)
 	end
 	Fit()
 	b:SetScript("OnSizeChanged", Fit)
-	local label = Text(b, F.nav, C.text)
+	local headed = def.power ~= nil -- the page is its own heading
+	local label = Text(b, headed and F.heading or F.nav, headed and C.gold or C.text)
 	label:SetPoint("LEFT", 18, 0)
 	label:SetText(def.label)
-	-- Selected: gold fade, bar and gold text. A page whose group is off reads dim.
+	local chevron
+	if headed then
+		-- Beside the name: down while the sections show, right while they are folded away.
+		chevron = b:CreateTexture(nil, "ARTWORK")
+		chevron:SetTexture(Kit.MEDIA .. "chevron")
+		chevron:SetSize(12, 12)
+		chevron:SetPoint("LEFT", label, "RIGHT", 6, 0)
+	end
+	-- Selected: gold fade, bar and gold text. A page whose group is off reads dim. A page that is
+	-- its own heading is gold always, dim while off.
 	b.SetSelected = function(on)
 		local off = self:IsOff(def)
 		sel:SetShown(on)
 		bar:SetShown(on)
-		local c = on and C.gold or (off and C.dim or C.text)
-		label:SetTextColor(c[1], c[2], c[3], off and 0.6 or 1)
+		local c = (on or headed) and C.gold or (off and C.dim or C.text)
+		label:SetTextColor(c[1], c[2], c[3], headed and (off and 0.45 or 1) or (off and 0.6 or 1))
+		if chevron then
+			chevron:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], off and 0.5 or 0.9)
+			chevron:SetRotation(self:Folded(def) and math.pi / 2 or 0)
+		end
 	end
 	b:SetScript("OnEnter", function()
 		hover:Show()
@@ -1523,10 +1555,37 @@ function Window:NavButton(nav, def)
 	end)
 	b:SetScript("OnClick", function()
 		Sound("tab")
+		if headed and self.current == def.key and not self.searching then
+			self:SetFolded(def, not self:Folded(def))
+			b.SetSelected(true)
+			self:LayoutNav()
+			return
+		end
+		if headed then
+			self:SetFolded(def, false)
+		end
 		self:Select(def.key)
 	end)
 	self.navButtons[def.key] = b
 	return b
+end
+
+-- True while a page that is its own heading has its sections folded away in the nav.
+function Window:Folded(def)
+	local saved = self.db().navFolded
+	if type(saved) == "table" and saved[def.key] ~= nil then
+		return saved[def.key] == true
+	end
+	return def.collapsed == true
+end
+
+-- Folds a heading page's sections away (true) or brings them back, and remembers it.
+function Window:SetFolded(def, folded)
+	local db = self.db()
+	if type(db.navFolded) ~= "table" then
+		db.navFolded = {}
+	end
+	db.navFolded[def.key] = folded and true or false
 end
 
 -- Moves the window by dragging frame, saving where it ends up.
@@ -1651,6 +1710,7 @@ function Window:PowerButton(nav, def)
 	icon:SetPoint("CENTER")
 	b.icon = icon -- for tests
 	local hover = false
+	local name = def.group or def.label
 	b.Paint = function()
 		local on = PowerOn(def)
 		local c = on and C.text or C.dim
@@ -1663,10 +1723,10 @@ function Window:PowerButton(nav, def)
 		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
 		local why = Unavailable(def)
 		if why then
-			GameTooltip:AddLine(def.group)
+			GameTooltip:AddLine(name)
 			GameTooltip:AddLine(why, 1, 1, 1)
 		else
-			GameTooltip:AddLine((def.power.get() and Kit.L["%s is on"] or Kit.L["%s is off"]):format(def.group))
+			GameTooltip:AddLine((def.power.get() and Kit.L["%s is on"] or Kit.L["%s is off"]):format(name))
 			GameTooltip:AddLine(def.power.get() and Kit.L["Click to turn it off."] or Kit.L["Click to turn it on."], 1, 1, 1)
 		end
 		GameTooltip:Show()
@@ -1827,7 +1887,12 @@ function Window:CreateNav()
 			end
 			self.navItems[#self.navItems + 1] = { group = def, heading = fs, power = power, head = head }
 		else
-			self.navItems[#self.navItems + 1] = { def = def, button = self:NavButton(content, def) }
+			local button = self:NavButton(content, def)
+			local power = def.power and self:PowerButton(content, def) or nil
+			if power then
+				power.heading = false -- the nav button paints its own name
+			end
+			self.navItems[#self.navItems + 1] = { def = def, button = button, power = power }
 		end
 	end
 	self:LayoutNav()
@@ -1869,10 +1934,14 @@ function Window:OutlineEntry(i)
 		e.Paint(false)
 	end)
 	b:SetScript("OnClick", function()
-		local page = self.current and self.pages[self.current]
-		if page and e.section then
-			page:ScrollTo(e.section.item.y)
+		local page = e.page
+		if not (page and e.section) then
+			return
 		end
+		if self.current ~= page.def.key or self.searching then
+			self:Select(page.def.key)
+		end
+		page:ScrollTo(e.section.item.y)
 	end)
 	self.outline[i] = e
 	return e
@@ -1920,15 +1989,35 @@ function Window:LayoutNav()
 		elseif self.folding and group ~= openGroup and group ~= host then
 			it.button:Hide()
 		else
+			local headed = it.def.power ~= nil
+			if headed and y > 4 then
+				y = y + 6 -- a page that is its own heading gets a little room above, like a heading
+			end
 			it.button:Show()
 			it.button:ClearAllPoints()
 			it.button:SetPoint("TOPLEFT", 0, -y)
 			it.button:SetPoint("TOPRIGHT", -1, -y)
+			if it.power then
+				it.power:ClearAllPoints()
+				it.power:SetPoint("TOPRIGHT", -7, -y)
+			end
 			y = y + 31
-			if page and page.def == it.def and self:HasOutline(page) then
-				for _, section in ipairs(page.sections) do
+			-- Under a heading page that is unfolded: its sections, built if need be. Under any
+			-- other page: the open page's sections, when it is long enough to scroll.
+			local listed
+			if headed then
+				listed = not self.searching and not self:Folded(it.def) and self:Built(it.def) or nil
+				if listed and #listed.sections == 0 then
+					listed = nil
+				end
+			elseif page and page.def == it.def and self:HasOutline(page) then
+				listed = page
+			end
+			if listed then
+				for _, section in ipairs(listed.sections) do
 					used = used + 1
 					local e = self:OutlineEntry(used)
+					e.page = listed
 					e.section = section
 					e.label:SetText(section.label)
 					e.button:ClearAllPoints()
@@ -1959,6 +2048,7 @@ function Window:LayoutNav()
 	for i = used + 1, #self.outline do
 		self.outline[i].button:Hide()
 		self.outline[i].section = nil
+		self.outline[i].page = nil
 	end
 	self.outlineUsed = used
 	self.navContent:SetHeight(y + 8)
@@ -1975,15 +2065,20 @@ function Window:PaintOutline()
 		return
 	end
 	local at, most = Num(page.scroll:GetVerticalScroll(), 0), MostScroll(page.scroll, page.content)
-	local active = 1
+	-- Only the open page's entries can be the one in view.
+	local active, last
 	for i = 1, used do
-		local section = self.outline[i].section
-		if section and Num(section.item.y, 0) <= at + 24 then
-			active = i
+		local e = self.outline[i]
+		if e.page == page and e.section then
+			active = active or i
+			last = i
+			if Num(e.section.item.y, 0) <= at + 24 then
+				active = i
+			end
 		end
 	end
-	if most > 0 and at >= most - 1 then
-		active = used -- at the bottom, the last section may never reach the top
+	if last and most > 0 and at >= most - 1 then
+		active = last -- at the bottom, the last section may never reach the top
 	end
 	for i = 1, used do
 		local e = self.outline[i]
@@ -2708,6 +2803,12 @@ function Page:ResetScope()
 	local db, defaults
 	if def.reset == false then
 		return nil
+	elseif type(def.reset) == "table" and def.reset[1] then
+		local first = self:ResetScopes()[1]
+		if first then
+			return first.db, first.defaults
+		end
+		return nil
 	elseif type(def.reset) == "table" then
 		db, defaults = def.reset.db, def.reset.defaults
 	elseif def.db then
@@ -2727,9 +2828,36 @@ function Page:ResetScope()
 	return db, defaults
 end
 
+-- Every saved table "Reset page" works on: { { db = table, defaults = table } }. A page def's
+-- reset may list several ({ { db = fn, defaults = table }, ... }); else it is ResetScope's one.
+function Page:ResetScopes()
+	local list = {}
+	local reset = self.def.reset
+	if type(reset) == "table" and reset[1] then
+		for _, r in ipairs(reset) do
+			local db, defaults = r.db, r.defaults
+			if type(db) == "function" then
+				db = db()
+			end
+			if type(defaults) == "function" then
+				defaults = defaults()
+			end
+			if type(db) == "table" and type(defaults) == "table" then
+				list[#list + 1] = { db = db, defaults = defaults }
+			end
+		end
+		return list
+	end
+	local db, defaults = self:ResetScope()
+	if db then
+		list[1] = { db = db, defaults = defaults }
+	end
+	return list
+end
+
 -- True when this page can be reset: it has defaults and controls that show saved values.
 function Page:CanReset()
-	return #self.probes > 0 and self:ResetScope() ~= nil
+	return #self.probes > 0 and #self:ResetScopes() > 0
 end
 
 -- What every control on the page shows now.
@@ -2748,19 +2876,21 @@ end
 -- { { t = table, k = key, v = old value } }, empty when the page was at its defaults already.
 function Page:ResetToDefaults()
 	local undo = {}
-	local db, defaults = self:ResetScope()
-	if not db then
-		return undo
-	end
 	local tries = {}
-	Differing(defaults, db, tries, 0)
-	-- An on/off setting with no default listed is on until it is saved as off.
-	if db == self.db() then
-		for key in pairs(self.toggleKeys) do
-			if defaults[key] == nil and rawget(db, key) == false then
-				tries[#tries + 1] = { t = db, k = key }
+	for _, scope in ipairs(self:ResetScopes()) do
+		local db, defaults = scope.db, scope.defaults
+		Differing(defaults, db, tries, 0)
+		-- An on/off setting with no default listed is on until it is saved as off.
+		if db == self.db() then
+			for key in pairs(self.toggleKeys) do
+				if defaults[key] == nil and rawget(db, key) == false then
+					tries[#tries + 1] = { t = db, k = key }
+				end
 			end
 		end
+	end
+	if #tries == 0 then
+		return undo
 	end
 	local count = #self.probes
 	local before = self:Values()
@@ -3029,7 +3159,12 @@ function Window:Refresh()
 		-- The results stay; only the power buttons follow.
 		for def, b in pairs(self.powerButtons) do
 			b.Paint()
-			b.heading:SetAlpha(PowerOn(def) and 1 or 0.45)
+			if b.heading then
+				b.heading:SetAlpha(PowerOn(def) and 1 or 0.45)
+			end
+		end
+		for k, b in pairs(self.navButtons) do
+			b.SetSelected(k == self.current)
 		end
 		self:PaintHeads()
 	elseif page and self:IsShown() then
