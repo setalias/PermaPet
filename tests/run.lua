@@ -585,29 +585,42 @@ test("Hunter: feeding turned off, or no food it eats", function()
 	eq(b:IsShown(), false, "no icon for hunger with feeding off")
 end)
 
-test("Menu: Pets, then the class section with a power button, then Commands", function()
+test("Menu: Companions, Warlock, Hunter, Commands; another class's section is off for good", function()
+	local ALL = "PermaPet,Companions,Warlock,Hunter,PermaPet"
+	local function Power(ns, group)
+		for _, def in ipairs(ns.Settings.Window().defs) do
+			if def.group == group then
+				return def.power
+			end
+		end
+	end
 	local ns = Lock()
 	local keys, groups = Defs(ns)
-	assert(keys.warlock and keys.dungeons and keys.warlockicon, "warlock pages")
-	eq(keys.hunter, nil)
-	eq(table.concat(groups, ","), "PermaPet,Pets,Warlock,PermaPet")
-	for _, key in ipairs({ "pet", "warlock", "dungeons", "warlockicon", "help", "classpet" }) do
+	assert(keys.warlock and keys.dungeons and keys.warlockicon and keys.hunter and keys.huntericon, "all pages")
+	eq(table.concat(groups, ","), ALL)
+	for _, key in ipairs({ "pet", "companion", "warlock", "dungeons", "warlockicon", "hunter", "huntericon", "help",
+		"classpet" }) do
 		ns.Settings.Open(key)
 	end
 	eq(ns.lastError, nil)
+	eq(Power(ns, "Warlock").unavailable(), nil, "a Warlock's own section")
+	eq(Power(ns, "Hunter").unavailable(), "Only for Hunters.", "greyed out on a Warlock")
+	eq(ns.Settings.Window():IsOff(keys.hunter), true, "the Hunter pages are off")
+	eq(ns.Settings.Window():IsOff(keys.warlock), false)
 	local hns = Lock("HUNTER", HUNTER)
 	keys, groups = Defs(hns)
-	assert(keys.hunter and keys.huntericon, "hunter pages")
-	eq(table.concat(groups, ","), "PermaPet,Pets,Hunter,PermaPet")
-	for _, key in ipairs({ "hunter", "huntericon" }) do
-		hns.Settings.Open(key)
-	end
-	eq(hns.lastError, nil)
+	eq(table.concat(groups, ","), ALL)
+	eq(Power(hns, "Warlock").unavailable(), "Only for Warlocks.")
+	eq(hns.Settings.Window():IsOff(keys.warlock), true)
 	local pns = Lock("PRIEST", {})
 	eq(_G.PermaPetClassPet, nil, "no button")
-	keys, groups = Defs(pns)
-	eq(keys.warlock, nil)
-	eq(table.concat(groups, ","), "PermaPet,Pets,PermaPet")
+	keys = Defs(pns)
+	for _, key in ipairs({ "warlock", "hunter" }) do
+		pns.Settings.Open(key)
+	end
+	eq(pns.lastError, nil)
+	eq(pns.Settings.Window():IsOff(keys.warlock), true)
+	eq(pns.Settings.Window():IsOff(keys.hunter), true)
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

@@ -104,7 +104,6 @@ ns.AddLocale("esES", {
 	["Out of combat, the key feeds it food from your bags that it eats."] = "Fuera de combate, la tecla le da comida de tus bolsas que come.",
 	["Out of combat, when it's hungry, gone or dead. Click it to feed, call or revive."] = "Fuera de combate, cuando tiene hambre, no está o ha muerto. Haz clic para alimentar, llamar o revivir.",
 	["Pet key"] = "Tecla de mascota",
-	["Pets"] = "Mascotas",
 	["Reset spot"] = "Restablecer posición",
 	["Say when my pet is losing loyalty"] = "Avisar cuando mi mascota pierde lealtad",
 	["Show an icon when my pet needs me"] = "Mostrar un icono cuando mi mascota me necesita",
@@ -116,4 +115,8 @@ ns.AddLocale("esES", {
 	["Your pet is dead. Click to revive it."] = "Tu mascota ha muerto. Haz clic para revivirla.",
 	["Your pet is hungry, and you have no food it eats."] = "Tu mascota tiene hambre y no tienes comida que coma.",
 	["Your pet is hungry. Click to feed it."] = "Tu mascota tiene hambre. Haz clic para alimentarla.",
+	["Companion"] = "Compañero",
+	["Companions"] = "Compañeros",
+	["Only for Hunters."] = "Solo para cazadores.",
+	["Only for Warlocks."] = "Solo para brujos.",
 })

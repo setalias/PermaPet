@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The menu's Pets section is now Companions, so it doesn't mix up with Warlock and Hunter pets.
+- Warlock and Hunter sections always show. On a character of another class they're greyed out and can't be turned on.
+
 ## 1.3.0-beta2
 
 ### Added

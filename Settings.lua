@@ -446,8 +446,9 @@ local function Own(def, name)
 	return def
 end
 
--- A power button for ns.char.classPower[key].
-local function ClassPower(key)
+-- A power button for ns.char.classPower[key]. On a character of another class it stays off and
+-- greyed out, and says which class it is for.
+local function ClassPower(key, class, only)
 	return {
 		get = function()
 			return ns.char.classPower[key] ~= false
@@ -456,16 +457,18 @@ local function ClassPower(key)
 			ns.char.classPower[key] = on and true or false
 			ns.ClassPet.Update()
 		end,
+		unavailable = function()
+			return ns.ClassPet.Class() ~= class and only or nil
+		end,
 	}
 end
 
--- The pages for this character: Pets, then the class's own section (Warlock or Hunter), then
--- Commands. Each section has its own power button.
+-- The pages: Companions, Warlock, Hunter (greyed out on other classes), then Commands. Each
+-- section has its own power button.
 local function Pages()
-	local class = ns.ClassPet.Class()
-	local out = {
+	return {
 		{ group = "PermaPet" }, -- the window's own heading, not shown
-		{ group = L["Pets"], power = {
+		{ group = L["Companions"], power = {
 			get = function()
 				return ns.char.enabled ~= false
 			end,
@@ -473,27 +476,18 @@ local function Pages()
 				ns.SetEnabled(on)
 			end,
 		} },
-		{ key = "pet", label = L["Pet"], build = BuildPet, aliases = { "picks", "when" } },
+		{ key = "pet", label = L["Companion"], build = BuildPet, aliases = { "companion", "picks", "when" } },
+		{ group = L["Warlock"], power = ClassPower("warlock", "WARLOCK", L["Only for Warlocks."]) },
+		Own({ key = "warlock", label = L["Demonic Sacrifice"], build = BuildWarlock,
+			aliases = { "classpet", "demon", "sacrifice" } }, "warlock"),
+		Own({ key = "dungeons", label = L["Dungeons"], build = BuildDungeons }, "warlockDungeon"),
+		Own({ key = "warlockicon", label = L["Icon"], build = BuildWarlockIcon }, "warlockIcon"),
+		{ group = L["Hunter"], power = ClassPower("hunter", "HUNTER", L["Only for Hunters."]) },
+		Own({ key = "hunter", label = L["Pet key"], build = BuildHunter }, "hunter"),
+		Own({ key = "huntericon", label = L["Icon"], build = BuildHunterIcon }, "hunterIcon"),
+		{ group = "PermaPet" },
+		{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
 	}
-	local function Add(def)
-		out[#out + 1] = def
-	end
-	if class == "WARLOCK" then
-		Add({ group = L["Warlock"], power = ClassPower("warlock") })
-		Add(Own({ key = "warlock", label = L["Demonic Sacrifice"], build = BuildWarlock,
-			aliases = { "classpet", "demon", "sacrifice" } }, "warlock"))
-		Add(Own({ key = "dungeons", label = L["Dungeons"], build = BuildDungeons }, "warlockDungeon"))
-		Add(Own({ key = "warlockicon", label = L["Icon"], build = BuildWarlockIcon, aliases = { "icon" } },
-			"warlockIcon"))
-	elseif class == "HUNTER" then
-		Add({ group = L["Hunter"], power = ClassPower("hunter") })
-		Add(Own({ key = "hunter", label = L["Pet key"], build = BuildHunter, aliases = { "classpet" } }, "hunter"))
-		Add(Own({ key = "huntericon", label = L["Icon"], build = BuildHunterIcon, aliases = { "icon" } },
-			"hunterIcon"))
-	end
-	Add({ group = "PermaPet" })
-	Add({ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false })
-	return out
 end
 
 -- ----------------------------------------------------------------- the window

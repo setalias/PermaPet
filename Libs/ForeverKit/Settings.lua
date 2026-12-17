@@ -38,6 +38,9 @@
 --
 -- A group with power = { get = fn() -> on, set = fn(on) } gets a power button on its heading.
 -- While it is off, the group's nav entries and pages are greyed out and its pages take no clicks.
+-- power.unavailable = fn() -> text or nil (optional): while it returns text (for example "Only
+-- for Warlocks."), the group stays off, its power button does nothing, and the text shows in the
+-- button's tooltip and as the page's subtitle.
 --
 -- Finding things. The search box over the nav looks through every page's rows, headings, buttons
 -- and tables; a click on a result opens its page, scrolls to the row and flashes it. Under the
@@ -1218,10 +1221,25 @@ function Window:GroupOf(def)
 	return nil
 end
 
+-- The text a group's power button gives while the group cannot be turned on, or nil.
+local function Unavailable(group)
+	local fn = group and group.power and group.power.unavailable
+	if type(fn) ~= "function" then
+		return nil
+	end
+	local ok, text = pcall(fn)
+	return ok and type(text) == "string" and text ~= "" and text or nil
+end
+
+-- True when a group with a power button is on (and can be).
+local function PowerOn(group)
+	return group.power.get() and Unavailable(group) == nil and true or false
+end
+
 -- True when the page's group has a power button that is off.
 function Window:IsOff(def)
 	local group = self:GroupOf(def)
-	return group ~= nil and group.power ~= nil and not group.power.get()
+	return group ~= nil and group.power ~= nil and not PowerOn(group)
 end
 
 -- Brings the nav, subtitle and footer up to date for groups that are switched off: dim
@@ -1232,7 +1250,7 @@ function Window:PaintPower()
 	end
 	for def, b in pairs(self.powerButtons) do
 		b.Paint()
-		b.heading:SetAlpha(def.power.get() and 1 or 0.45)
+		b.heading:SetAlpha(PowerOn(def) and 1 or 0.45)
 	end
 	self:PaintHeads()
 	local page = self.current and self.pages[self.current]
@@ -1240,13 +1258,14 @@ function Window:PaintPower()
 		local off = self:IsOff(page.def)
 		page.content:SetAlpha(off and 0.35 or 1)
 		page.blocker:SetShown(off)
+		local group = off and self:GroupOf(page.def)
 		self.frame.subtitle:SetText(off
-			and Kit.L["%s is off. Turn it on with the power button in the menu."]:format(self:GroupOf(page.def).group)
+			and (Unavailable(group) or Kit.L["%s is off. Turn it on with the power button in the menu."]:format(group.group))
 			or (page.def.subtitle or ""))
 	end
 	for i, d in ipairs(self.footer or {}) do
 		local b = self.frame.footerButtons[i]
-		local on = not d.group or not d.group.power or d.group.power.get()
+		local on = not d.group or not d.group.power or PowerOn(d.group)
 		b:SetEnabled(on)
 		b:SetAlpha(on and 1 or 0.4)
 	end
@@ -1633,7 +1652,7 @@ function Window:PowerButton(nav, def)
 	b.icon = icon -- for tests
 	local hover = false
 	b.Paint = function()
-		local on = def.power.get() and true or false
+		local on = PowerOn(def)
 		local c = on and C.text or C.dim
 		icon:SetVertexColor(c[1], c[2], c[3], on and (hover and 1 or 0.9) or (hover and 0.75 or 0.5))
 		b.on = on -- for tests
@@ -1642,8 +1661,14 @@ function Window:PowerButton(nav, def)
 		hover = true
 		b.Paint()
 		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-		GameTooltip:AddLine((def.power.get() and Kit.L["%s is on"] or Kit.L["%s is off"]):format(def.group))
-		GameTooltip:AddLine(def.power.get() and Kit.L["Click to turn it off."] or Kit.L["Click to turn it on."], 1, 1, 1)
+		local why = Unavailable(def)
+		if why then
+			GameTooltip:AddLine(def.group)
+			GameTooltip:AddLine(why, 1, 1, 1)
+		else
+			GameTooltip:AddLine((def.power.get() and Kit.L["%s is on"] or Kit.L["%s is off"]):format(def.group))
+			GameTooltip:AddLine(def.power.get() and Kit.L["Click to turn it off."] or Kit.L["Click to turn it on."], 1, 1, 1)
+		end
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", function()
@@ -1652,6 +1677,9 @@ function Window:PowerButton(nav, def)
 		GameTooltip:Hide()
 	end)
 	b:SetScript("OnClick", function()
+		if Unavailable(def) then
+			return
+		end
 		def.power.set(not def.power.get())
 		GameTooltip:Hide()
 		self:Refresh()
@@ -1733,7 +1761,7 @@ function Window:PaintHeads()
 			local c = it.group == open and C.gold or C.text
 			it.heading:SetTextColor(c[1], c[2], c[3])
 			if it.head.icon then
-				local on = not it.group.power or it.group.power.get()
+				local on = not it.group.power or PowerOn(it.group)
 				it.head.icon:SetAlpha(on and 1 or 0.4)
 				it.head.icon:SetDesaturated(not on)
 			end
@@ -3001,7 +3029,7 @@ function Window:Refresh()
 		-- The results stay; only the power buttons follow.
 		for def, b in pairs(self.powerButtons) do
 			b.Paint()
-			b.heading:SetAlpha(def.power.get() and 1 or 0.45)
+			b.heading:SetAlpha(PowerOn(def) and 1 or 0.45)
 		end
 		self:PaintHeads()
 	elseif page and self:IsShown() then

@@ -104,7 +104,6 @@ ns.AddLocale("deDE", {
 	["Out of combat, the key feeds it food from your bags that it eats."] = "Außerhalb des Kampfes füttert die Taste ihn mit Futter aus deinen Taschen, das er frisst.",
 	["Out of combat, when it's hungry, gone or dead. Click it to feed, call or revive."] = "Außerhalb des Kampfes, wenn er hungrig, weg oder tot ist. Klick zum Füttern, Rufen oder Wiederbeleben.",
 	["Pet key"] = "Begleitertaste",
-	["Pets"] = "Haustiere",
 	["Reset spot"] = "Position zurücksetzen",
 	["Say when my pet is losing loyalty"] = "Melden, wenn mein Begleiter Treue verliert",
 	["Show an icon when my pet needs me"] = "Ein Symbol zeigen, wenn mein Begleiter mich braucht",
@@ -116,4 +115,8 @@ ns.AddLocale("deDE", {
 	["Your pet is dead. Click to revive it."] = "Dein Begleiter ist tot. Klick zum Wiederbeleben.",
 	["Your pet is hungry, and you have no food it eats."] = "Dein Begleiter ist hungrig, und du hast kein Futter, das er frisst.",
 	["Your pet is hungry. Click to feed it."] = "Dein Begleiter ist hungrig. Klick zum Füttern.",
+	["Companion"] = "Begleiter",
+	["Companions"] = "Begleiter",
+	["Only for Hunters."] = "Nur für Jäger.",
+	["Only for Warlocks."] = "Nur für Hexenmeister.",
 })
