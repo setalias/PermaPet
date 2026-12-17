@@ -68,6 +68,8 @@ ClassPet.TABLES = {
 		demon = "imp", -- the demon whose buff you want
 		keep = "", -- the demon summoned after the sacrifice ("" none; needs Demonic Pact)
 		felDom = true, -- Fel Domination first in a fight
+		reserveOn = false, -- keep Soul Shards for Soulstones, Healthstones and summoning players
+		reserve = 2, -- how many: at or below this, demons that cost a shard are not summoned
 	},
 	warlockDungeon = {
 		on = false, -- a second pair in dungeons and raids
@@ -249,6 +251,17 @@ function ClassPet.NoShard()
 	return not demon.free and ClassPet.Shards() == 0
 end
 
+-- True when summoning demon would dip into the Soul Shards the player keeps for other spells
+-- (the Imp is free). Unknown shard counts never hold a summon back.
+function ClassPet.Reserved(demon)
+	local w = ns.char.warlock
+	if not demon or demon.free or not w.reserveOn then
+		return false
+	end
+	local shards = ClassPet.Shards()
+	return shards ~= nil and shards > 0 and shards <= (tonumber(w.reserve) or 2)
+end
+
 -- -------------------------------------------------------------------- the macros (pure)
 
 -- The Warlock key's macro. o = { summon, sacrifice, felDom, families, keep, keepFamilies, buffUp }
@@ -278,6 +291,10 @@ function ClassPet.WarlockMacro(o)
 		return table.concat(lines, "\n")
 	end
 	if not o.summon then
+		-- Nothing to summon (shards kept for other spells): an out demon can still be sacrificed.
+		if o.sacrifice and o.families and #o.families > 0 then
+			return "/cast [pet:" .. table.concat(o.families, "/") .. "] " .. o.sacrifice
+		end
 		return nil
 	end
 	if o.sacrifice and o.families and #o.families > 0 then
@@ -546,7 +563,11 @@ function ClassPet.Plan()
 		local sacrifice = Known("sacrifice")
 		local felDom = ns.char.warlock.felDom ~= false and Known("felDom") or nil
 		local buffUp = sacrifice ~= nil and ClassPet.BuffUp()
-		return ClassPet.WarlockMacro({ summon = ClassPet.Summon(demon), sacrifice = sacrifice, felDom = felDom,
+		local summon = not ClassPet.Reserved(demon) and ClassPet.Summon(demon) or nil
+		if keep and ClassPet.Reserved(keep) then
+			keep = nil
+		end
+		return ClassPet.WarlockMacro({ summon = summon, sacrifice = sacrifice, felDom = felDom,
 			families = ClassPet.Families(demon), keep = keep and ClassPet.Summon(keep),
 			keepFamilies = keep and ClassPet.Families(keep), buffUp = buffUp }),
 			ClassPet.Icon((buffUp and keep) or demon)
@@ -590,6 +611,9 @@ local function Tip(self)
 		tip:AddLine(demon.name .. ": " .. demon.buff, 1, 1, 1)
 		if ClassPet.NoShard() then
 			tip:AddLine(L["No Soul Shard"], 1, 0.4, 0.4)
+		elseif ClassPet.Reserved(demon) then
+			tip:AddLine(L["Keeping your last %d Soul Shards for other spells."]:format(ns.char.warlock.reserve or 2),
+				1, 0.4, 0.4)
 		end
 		tip:AddLine(L["Click: summon, click again: sacrifice"], 0.7, 0.7, 0.7)
 	else
@@ -768,7 +792,7 @@ function ClassPet.Update()
 		unlocked = unlocked,
 		hunterState = hunterState,
 	})
-	local dim = (warlock and ClassPet.NoShard()) or hunterState == "hungry"
+	local dim = (warlock and (ClassPet.NoShard() or ClassPet.Reserved(demon))) or hunterState == "hungry"
 	b:SetAlpha((dim and not unlocked) and 0.45 or 1)
 	local shards = warlock and ns.char.warlockIcon.shards ~= false and ClassPet.Shards() or nil
 	b.count:SetText(shards and tostring(shards) or "")

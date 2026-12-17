@@ -15,6 +15,7 @@
 - Set the class pet keybind right in the menu: click, press a key. Right-click clears it. It's the same keybind as in the game's Key Bindings.
 - Hunter feeding picks the cheapest food that still keeps your pet happy. You can switch to highest level or biggest stack.
 - Hunter feeding keeps Well Fed buff food for you, can keep any food you can eat yourself, and has a Never feed list. The page shows what the next feeding will be.
+- Warlock: keep Soul Shards for other spells (off by default). Pick how many; at or below that, the keybind won't summon a demon that costs a shard. The Imp is free.
 
 ### Fixed
 - On another class, the Hunter or Warlock page could show empty instead of greyed out.

@@ -144,4 +144,10 @@ ns.AddLocale("esES", {
 	["%d food your pet never gets."] = "%d comida que tu mascota nunca recibe.",
 	["%d foods your pet never gets."] = "%d comidas que tu mascota nunca recibe.",
 	["well fed"] = "bien alimentado",
+	["Keep Soul Shards for other spells"] = "Guardar fragmentos de alma para otros hechizos",
+	["For Soulstones, Healthstones and summoning players. The Imp needs none."] = "Para piedras de alma, piedras de salud e invocar jugadores. El diablillo no necesita ninguno.",
+	["Keep at least"] = "Guardar al menos",
+	["1 shard"] = "1 fragmento",
+	["%d shards"] = "%d fragmentos",
+	["Keeping your last %d Soul Shards for other spells."] = "Tus últimos %d fragmentos de alma se guardan para otros hechizos.",
 })

@@ -144,4 +144,10 @@ ns.AddLocale("deDE", {
 	["%d food your pet never gets."] = "%d Futter, das dein Begleiter nie bekommt.",
 	["%d foods your pet never gets."] = "%d Futtersorten, die dein Begleiter nie bekommt.",
 	["well fed"] = "satt",
+	["Keep Soul Shards for other spells"] = "Seelensplitter für andere Zauber behalten",
+	["For Soulstones, Healthstones and summoning players. The Imp needs none."] = "Für Seelensteine, Gesundheitssteine und Spielerbeschwörungen. Der Wichtel braucht keinen.",
+	["Keep at least"] = "Mindestens behalten",
+	["1 shard"] = "1 Splitter",
+	["%d shards"] = "%d Splitter",
+	["Keeping your last %d Soul Shards for other spells."] = "Deine letzten %d Seelensplitter bleiben für andere Zauber.",
 })

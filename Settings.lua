@@ -516,6 +516,19 @@ local function BuildWarlock(page)
 	KeepDropdown(page, main)
 	Flag(page, "warlock", "felDom", L["Fel Domination first in a fight"],
 		L["The summon is much faster. Out of a fight it takes its normal time."], ns.ClassPet.Update)
+	Flag(page, "warlock", "reserveOn", L["Keep Soul Shards for other spells"],
+		L["For Soulstones, Healthstones and summoning players. The Imp needs none."], ns.ClassPet.Update)
+	page:Slider(L["Keep at least"], nil, 1, 10, 1, function()
+		return ns.char.warlock.reserve or 2
+	end, function(v)
+		ns.char.warlock.reserve = math.floor(v + 0.5)
+		ns.ClassPet.Update()
+	end, function(v)
+		local n = math.floor(v + 0.5)
+		return n == 1 and L["1 shard"] or L["%d shards"]:format(n)
+	end, function()
+		return ns.char.warlock.reserveOn == true
+	end)
 
 	page:Section(L["Dungeons and raids"])
 	local function On()

@@ -518,6 +518,26 @@ test("No Soul Shard dims the icon; the Imp needs none", function()
 	eq(b.alpha, 1)
 end)
 
+test("Keep Soul Shards: at or below the number, shard demons are not summoned; the Imp still is", function()
+	local ns, state, b = Lock(nil, nil, { warlock = { demon = "voidwalker" } })
+	eq(b:GetAttribute("macrotext"):match("Summon Voidwalker$") ~= nil, true, "off by default")
+	ns.char.warlock.reserveOn = true
+	ns.char.warlock.reserve = 3
+	ns.ClassPet.Update()
+	eq(b:GetAttribute("macrotext"):match("Summon"), nil, "3 shards kept: no summon")
+	eq(b:GetAttribute("macrotext"):match("Demonic Sacrifice") ~= nil, true, "an out demon can still be sacrificed")
+	eq(b.alpha, 0.45, "dim")
+	state.shards = 4
+	ns.ClassPet.Update()
+	eq(b:GetAttribute("macrotext"):match("Summon Voidwalker$") ~= nil, true, "one to spare")
+	state.shards = 2
+	ns.char.warlock.demon = "imp"
+	ns.ClassPet.Update()
+	eq(b:GetAttribute("macrotext"):match("Summon Imp$") ~= nil, true, "the Imp is free")
+	ns.Settings.Open("warlock")
+	eq(ns.lastError, nil)
+end)
+
 test("EllesmereUI unlock mode unlocks the icon and locks it again; a hand unlock stays", function()
 	local listener
 	local eui = {}
