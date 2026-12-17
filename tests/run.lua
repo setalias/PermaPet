@@ -669,5 +669,32 @@ test("Icon mover: Unlock button reads Lock while unlocked; the minimap clicks sw
 	ns.Settings.Toggle, ns.Keeper.Next = toggle, nextPet
 end)
 
+test("A heading page left unfolded is not built before the window's body exists", function()
+	local ns = Lock("SHAMAN", {})
+	ns.char.navFolded = { hunter = false, warlock = false }
+	ns.Settings.Open("pet")
+	local win = ns.Settings.Window()
+	for _, key in ipairs({ "warlock", "hunter" }) do
+		local page = win.pages[key]
+		assert(page, key .. " listed in the nav")
+		eq(rawget(page.scroll, "mockParent"), win.frame.body, key .. " page sits in the body")
+	end
+	win:Select("hunter")
+	eq(ns.lastError, nil)
+end)
+
+test("Keybind set from the menu replaces the old one and can be cleared", function()
+	local ns = Lock()
+	local B = ns.ClassPet.BINDING
+	eq(ns.ClassPet.SetKey("F"), true)
+	eq(Mock.bindings.F, B)
+	eq(ns.ClassPet.BoundKey(), "F")
+	ns.ClassPet.SetKey("SHIFT-G")
+	eq(Mock.bindings.F, nil, "the old key lets go")
+	eq(ns.ClassPet.BoundKey(), "SHIFT-G")
+	ns.ClassPet.SetKey(nil)
+	eq(ns.ClassPet.BoundKey(), nil, "cleared")
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

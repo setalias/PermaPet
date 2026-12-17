@@ -210,10 +210,21 @@ local function Install(state)
 	_G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, text)
 		Mock.chat[#Mock.chat + 1] = text
 	end }
-	_G.CreateFrame = function(kind, name)
-		return NewFrame(kind, name)
+	_G.CreateFrame = function(kind, name, parent)
+		local f = NewFrame(kind, name)
+		rawset(f, "mockParent", parent)
+		return f
 	end
 	_G.UIParent = NewFrame("Frame", "UIParent")
+	_G.IsShiftKeyDown = function()
+		return state.shift == true
+	end
+	_G.IsControlKeyDown = function()
+		return false
+	end
+	_G.IsAltKeyDown = function()
+		return false
+	end
 	_G.UISpecialFrames = {}
 	_G.SlashCmdList = {}
 	_G.GameTooltip = NewFrame("GameTooltip", "GameTooltip")

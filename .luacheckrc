@@ -23,6 +23,9 @@ globals = {
 
 -- Game API the addon reads.
 read_globals = {
+	"IsShiftKeyDown",
+	"IsControlKeyDown",
+	"IsAltKeyDown",
 	"UnitGUID",
 	"UnitClass",
 	"UnitIsDead",

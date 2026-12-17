@@ -2006,7 +2006,10 @@ function Window:LayoutNav()
 			-- other page: the open page's sections, when it is long enough to scroll.
 			local listed
 			if headed then
-				listed = not self.searching and not self:Folded(it.def) and self:Built(it.def) or nil
+				-- Not while the window is still being made: a page built before the body exists
+				-- would have no parent and never show. The first Select lists them.
+				local ready = rawget(self.frame, "body") ~= nil
+				listed = ready and not self.searching and not self:Folded(it.def) and self:Built(it.def) or nil
 				if listed and #listed.sections == 0 then
 					listed = nil
 				end

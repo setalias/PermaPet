@@ -356,15 +356,90 @@ local function Flag(page, name, key, label, note, onChange)
 	end)
 end
 
--- The Keybind section: the bound keybind, and the macro line for an action bar.
+-- Keys that only change another key ("SHIFT"), never bound on their own.
+local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
+	LMETA = true, RMETA = true }
+
+-- A key as the game shows it ("Shift-F"), or "None".
+local function KeyText(key)
+	if not key then
+		return L["None"]
+	end
+	local ok, text = pcall(_G.GetBindingText, key)
+	return ok and type(text) == "string" and text ~= "" and text or key
+end
+
+-- The key pressed with the modifiers held now in front ("SHIFT-F").
+local function WithModifiers(key)
+	local out = key
+	if IsShiftKeyDown() then
+		out = "SHIFT-" .. out
+	end
+	if IsControlKeyDown() then
+		out = "CTRL-" .. out
+	end
+	if IsAltKeyDown() then
+		out = "ALT-" .. out
+	end
+	return out
+end
+
+-- The button on the Keybind row: click it, press a key (Escape cancels); right-click clears it.
+-- The same keybind as in the game's Key Bindings, so a change shows in both.
+local function KeyButton(row)
+	local b = Kit.FlatButton(row, "", 140, nil)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	local listening = false
+	local function Paint()
+		b.label:SetText(listening and L["Press a key..."] or KeyText(ns.ClassPet.BoundKey()))
+	end
+	local function Stop()
+		listening = false
+		b:SetScript("OnKeyDown", nil)
+		b:EnableKeyboard(false) -- a key script turns the keyboard on for the frame: off again
+		Paint()
+	end
+	b:SetScript("OnClick", function(_, mouse)
+		if listening then
+			Stop()
+			return
+		end
+		if Kit.InCombat() then
+			return
+		end
+		if mouse == "RightButton" then
+			ns.ClassPet.SetKey(nil)
+			Paint()
+			return
+		end
+		listening = true
+		Paint()
+		b:SetScript("OnKeyDown", function(_, key)
+			if MODIFIERS[key] then
+				return
+			end
+			if key ~= "ESCAPE" then
+				ns.ClassPet.SetKey(WithModifiers(key))
+			end
+			Stop()
+		end)
+		b:EnableKeyboard(true)
+	end)
+	b:SetScript("OnHide", function()
+		if listening then
+			Stop()
+		end
+	end)
+	b.Refresh = Paint
+	Paint()
+	return b
+end
+
+-- The Keybind section: set it right here, and the macro line for an action bar.
 local function AddKey(page)
 	page:Section(L["Keybind"])
-	local key = page:Text("", 12, Kit.COLORS.text)
-	key.refresh = function()
-		local bound = ns.ClassPet.BoundKey()
-		key.fs:SetText(bound and L["Your keybind: %s"]:format(bound)
-			or L["No keybind yet. Set one in the game's Key Bindings, under PermaPet."])
-	end
+	page:Row(L["Keybind"], L["Click, then press a key. Right-click clears it. Also in the game's Key Bindings."],
+		KeyButton)
 	page:Text(L["For an action bar button, make a macro with this line: /click PermaPetClassPet"])
 end
 
@@ -431,12 +506,12 @@ local function BuildWarlock(page)
 	end
 	AddLock(page)
 	page:Section(L["Demonic Sacrifice"])
-	page:Text(L["Pick the buff you want. Your keybind summons that demon, and pressed again it sacrifices it."])
+	page:Text(L["Pick the buff. First keypress summons, second sacrifices."])
 	DemonPicker(page, main)
 	local noTalent = page:Text("")
 	noTalent.refresh = function()
 		noTalent.fs:SetText(ns.ClassPet.Known("sacrifice") and ""
-			or L["You don't have Demonic Sacrifice, so the keybind only summons your demon."])
+			or L["You don't have Demonic Sacrifice, so keypress only summons your demon."])
 	end
 	KeepDropdown(page, main)
 	Flag(page, "warlock", "felDom", L["Fel Domination first in a fight"],

@@ -12,6 +12,10 @@
 
 ### Added
 - Swap the minimap button's clicks.
+- Set the class pet keybind right in the menu: click, press a key. Right-click clears it. It's the same keybind as in the game's Key Bindings.
+
+### Fixed
+- On another class, the Hunter or Warlock page could show empty instead of greyed out.
 
 ## 1.3.0-beta2
 

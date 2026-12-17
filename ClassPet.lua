@@ -711,6 +711,28 @@ function ClassPet.BoundKey()
 	return type(key) == "string" and key ~= "" and key or nil
 end
 
+-- Binds key ("SHIFT-F") to the class pet keybind, or with nil clears it, and saves the game's
+-- bindings. Its old keys let go of it. Out of combat only. Returns true when it was done.
+function ClassPet.SetKey(key)
+	local get, set = _G.GetBindingKey, _G.SetBinding
+	if Kit.InCombat() or type(get) ~= "function" or type(set) ~= "function" then
+		return false
+	end
+	local ok, key1, key2 = pcall(get, ClassPet.BINDING)
+	for _, old in ipairs(ok and { key1, key2 } or {}) do
+		if type(old) == "string" and old ~= "" then
+			pcall(set, old)
+		end
+	end
+	if key then
+		pcall(set, key, ClassPet.BINDING)
+	end
+	if type(_G.SaveBindings) == "function" and type(_G.GetCurrentBindingSet) == "function" then
+		pcall(_G.SaveBindings, _G.GetCurrentBindingSet())
+	end
+	return true
+end
+
 -- -------------------------------------------------------------------- events
 
 -- The demon whose summon spell has this name, or nil.
