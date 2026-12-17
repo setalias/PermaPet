@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-beta1
 
 ### Added
 - Class pet page for Warlocks: pick the Demonic Sacrifice buff you want from four demon pictures, and one key does the rest. The first press summons that demon, the next sacrifices it. With Demonic Pact, pick a demon to keep out and a third press summons it. In a fight, Fel Domination goes first.
