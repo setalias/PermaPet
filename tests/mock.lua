@@ -305,14 +305,59 @@ local function Install(state)
 		end,
 	}
 	_G.UnitExists = function(unit)
-		return unit == "pet" and state.demon ~= nil
+		return unit == "pet" and (state.demon ~= nil or state.petOut == true)
+	end
+	_G.UnitIsDead = function(unit)
+		return unit == "pet" and state.petDead == true
 	end
 	_G.UnitCreatureFamily = function()
 		return state.demon
 	end
-	_G.C_Item = { GetItemCount = function()
-		return state.shards or 0
-	end }
+	-- state.bag = { { itemID, name, level, count } } in bag 0; state.edible = { [itemID] = true }.
+	local function BagItem(id)
+		for _, it in ipairs(state.bag or {}) do
+			if it[1] == id then
+				return it
+			end
+		end
+	end
+	_G.C_Item = {
+		GetItemCount = function(id)
+			if id == 6265 then
+				return state.shards or 0
+			end
+			local it = BagItem(id)
+			return it and it[4] or 0
+		end,
+		GetItemNameByID = function(id)
+			local it = BagItem(id)
+			return it and it[2]
+		end,
+		GetItemInfo = function(id)
+			local it = BagItem(id)
+			if it then
+				return it[2], nil, 1, it[3]
+			end
+		end,
+	}
+	_G.C_Container = {
+		GetContainerNumSlots = function(bag)
+			return bag == 0 and #(state.bag or {}) or 0
+		end,
+		GetContainerItemInfo = function(bag, slot)
+			local it = bag == 0 and (state.bag or {})[slot]
+			return it and { itemID = it[1], stackCount = it[4], iconFileID = 4000 + it[1] } or nil
+		end,
+	}
+	_G.C_PetInfo = {
+		GetPetHappiness = function()
+			return state.happiness, 100, state.loyaltyRate or 0
+		end,
+		CanPetEatItem = function(id)
+			return (state.edible or {})[id] == true
+		end,
+	}
+	_G.EllesmereUI = state.eui
 	_G.time = function()
 		return state.now
 	end

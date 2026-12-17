@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- The menu now has a Pets section, then Warlock or Hunter for those classes, each with its own power button.
+- Warlock: a second sacrifice and keep pair for dungeons and raids, used when you zone in.
+- Warlock: your Soul Shard count on the icon.
+- Hunter: out of combat, the key feeds your pet when it's not happy, with food from your bags that it eats.
+- Hunter: an icon shows out of combat when your pet is hungry, gone or dead. Click it to feed, call or revive. Its tooltip says when your pet is losing loyalty.
+- The icons move when you unlock them in PermaPet or in EllesmereUI's unlock mode, and have a Reset spot button.
+
 ## 1.3.0-beta1
 
 ### Added

@@ -25,6 +25,8 @@ globals = {
 read_globals = {
 	"UnitGUID",
 	"UnitClass",
+	"UnitIsDead",
+	"C_PetInfo",
 	"UnitExists",
 	"UnitCreatureFamily",
 	"C_Spell",

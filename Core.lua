@@ -69,8 +69,6 @@ local CHAR_DEFAULTS = {
 	respectDismiss = true, -- a pet you put away stays away until you zone or summon one
 	history = {}, -- pets out before the current one, newest first: { guid, species } (Previous pet)
 	rotateDone = 0, -- seconds played toward the next timed random pet (kept over logout)
-	classPet = {}, -- the Class pet page's settings (ClassPet.DEFAULTS fills it)
-	classPetSeen = {}, -- what the game showed about class pets (demon families, buff IDs, icon spot)
 }
 ns.CHAR_DEFAULTS = CHAR_DEFAULTS
 

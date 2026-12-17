@@ -256,14 +256,15 @@ local function BuildPet(page)
 	end)
 end
 
--- ----------------------------------------------------------------- the Class pet page
+-- ----------------------------------------------------------------- the Warlock and Hunter pages
 
--- The four demons as pictures in a row: the summon icon, the name, the buff. A click picks it.
-local function DemonPicker(page)
+-- The four demons as pictures in a row: the summon icon, the name, the buff. A click picks it for
+-- db().demon (the main pair or the dungeon pair).
+local function DemonPicker(page, db)
 	local C = Kit.COLORS
 	local tiles = {}
 	local function Paint()
-		local chosen = ns.char.classPet.demon
+		local chosen = db().demon
 		for _, t in ipairs(tiles) do
 			local on = t.demon.key == chosen
 			t.outline(on and C.gold or C.line)
@@ -293,7 +294,7 @@ local function DemonPicker(page)
 		t.buff:SetWordWrap(true)
 		t.buff:SetText(demon.buff)
 		t:SetScript("OnClick", function()
-			ns.char.classPet.demon = demon.key
+			db().demon = demon.key
 			ns.ClassPet.Update()
 			Paint()
 		end)
@@ -321,48 +322,109 @@ local function DemonPicker(page)
 	})
 end
 
--- The Class pet page: the Warlock's demon and its icon, or the Hunter's key; then the key itself.
-local function BuildClassPet(page)
-	local CP = ns.ClassPet
-	if CP.Class() == "WARLOCK" then
-		page:Section(L["Demonic Sacrifice"])
-		page:Text(L["Pick the buff you want. Your key summons that demon, and pressed again it sacrifices it."])
-		DemonPicker(page)
-		local noTalent = page:Text("")
-		noTalent.refresh = function()
-			noTalent.fs:SetText(CP.Spell({ 18788 }, "Demonic Sacrifice") and ""
-				or L["You don't have Demonic Sacrifice, so the key only summons your demon."])
-		end
-		page:Dropdown(L["Then keep out"], L["Needs Demonic Pact: a third press summons this demon and the buff stays."],
-			function()
-				local out = { { "", L["None"] } }
-				for _, d in ipairs(CP.DEMONS) do
-					out[#out + 1] = { d.key, d.name }
-				end
-				return out
-			end, function()
-				return ns.char.classPet.keep
-			end, function(v)
-				ns.char.classPet.keep = v
-				CP.Update()
-			end)
-		page:Toggle("felDom", L["Fel Domination first in a fight"],
-			L["The summon is much faster. Out of a fight it takes its normal time."], CP.Update)
-		page:Toggle("reminder", L["Show an icon while the buff is gone"],
-			L["Out of combat only. Click it to summon or sacrifice."], CP.Update)
-		page:Check(L["Unlock the icon to move it"], nil, CP.IsUnlocked, CP.SetUnlocked)
-	else
-		page:Section(L["Your pet"])
-		page:Text(L["One key calls your pet, revives it when it's dead, and mends it when it's out."])
-	end
+-- The "Then keep out" dropdown for db().keep (Demonic Pact), greyed out while enabled() is false.
+local function KeepDropdown(page, db, enabled)
+	page:Dropdown(L["Then keep out"], L["Needs Demonic Pact: a third press summons this demon and the buff stays."],
+		function()
+			local out = { { "", L["None"] } }
+			for _, d in ipairs(ns.ClassPet.DEMONS) do
+				out[#out + 1] = { d.key, d.name }
+			end
+			return out
+		end, function()
+			return db().keep
+		end, function(v)
+			db().keep = v
+			ns.ClassPet.Update()
+		end, nil, enabled)
+end
+
+-- The Key section: the bound key, and the macro line for an action bar.
+local function AddKey(page)
 	page:Section(L["Key"])
 	local key = page:Text("", 12, Kit.COLORS.text)
 	key.refresh = function()
-		local bound = CP.BoundKey()
+		local bound = ns.ClassPet.BoundKey()
 		key.fs:SetText(bound and L["Your key: %s"]:format(bound)
 			or L["No key yet. Bind one in the game's Key Bindings, under PermaPet."])
 	end
 	page:Text(L["For an action bar button, make a macro with this line: /click PermaPetClassPet"])
+end
+
+-- The Icon section: unlock, reset spot, EllesmereUI's unlock mode.
+local function AddMoving(page)
+	page:Section(L["Moving"])
+	page:Check(L["Unlock the icon to move it"], nil, ns.ClassPet.IsUnlocked, ns.ClassPet.SetUnlocked)
+	page:Toggle("eui", L["Unlock with EllesmereUI"], L["The icon unlocks and locks along with EllesmereUI's unlock mode."])
+	page:Buttons({
+		{ L["Reset spot"], 110, function()
+			ns.ClassPet.ResetSpot()
+		end },
+	})
+end
+
+-- Warlock > Demonic Sacrifice: the demon, the one to keep out, Fel Domination, the key.
+local function BuildWarlock(page)
+	local db = function()
+		return ns.char.warlock
+	end
+	page:Section(L["Demonic Sacrifice"])
+	page:Text(L["Pick the buff you want. Your key summons that demon, and pressed again it sacrifices it."])
+	DemonPicker(page, db)
+	local noTalent = page:Text("")
+	noTalent.refresh = function()
+		noTalent.fs:SetText(ns.ClassPet.Known("sacrifice") and ""
+			or L["You don't have Demonic Sacrifice, so the key only summons your demon."])
+	end
+	KeepDropdown(page, db)
+	page:Toggle("felDom", L["Fel Domination first in a fight"],
+		L["The summon is much faster. Out of a fight it takes its normal time."], ns.ClassPet.Update)
+	AddKey(page)
+end
+
+-- Warlock > Dungeons: a second pair inside dungeons and raids.
+local function BuildDungeons(page)
+	local db = function()
+		return ns.char.warlockDungeon
+	end
+	local function On()
+		return db().on == true
+	end
+	page:Section(L["Dungeons and raids"])
+	page:Check(L["Use another pair in dungeons and raids"], L["Back to your usual pair when you leave."], On,
+		function(v)
+			db().on = v and true or false
+			ns.ClassPet.Update()
+		end)
+	DemonPicker(page, db)
+	KeepDropdown(page, db, On)
+end
+
+-- Warlock > Icon: the icon while the buff is gone, the Soul Shard count, moving it.
+local function BuildWarlockIcon(page)
+	page:Section(L["Icon"])
+	page:Toggle("on", L["Show an icon while the buff is gone"],
+		L["Out of combat only. Click it to summon or sacrifice."], ns.ClassPet.Update)
+	page:Toggle("shards", L["Show my Soul Shard count on it"], nil, ns.ClassPet.Update)
+	AddMoving(page)
+end
+
+-- Hunter > Pet key: what the key does, feeding, the key.
+local function BuildHunter(page)
+	page:Section(L["Your pet"])
+	page:Text(L["One key calls your pet, revives it when it's dead, and mends it when it's out."])
+	page:Toggle("feed", L["Feed my pet when it's not happy"],
+		L["Out of combat, the key feeds it food from your bags that it eats."], ns.ClassPet.Update)
+	AddKey(page)
+end
+
+-- Hunter > Icon: the icon while the pet is hungry, gone or dead, the loyalty line, moving it.
+local function BuildHunterIcon(page)
+	page:Section(L["Icon"])
+	page:Toggle("on", L["Show an icon when my pet needs me"],
+		L["Out of combat, when it's hungry, gone or dead. Click it to feed, call or revive."], ns.ClassPet.Update)
+	page:Toggle("loyalty", L["Say when my pet is losing loyalty"], L["A line on the icon's tooltip."])
+	AddMoving(page)
 end
 
 -- The Commands page.
@@ -373,39 +435,64 @@ local function BuildHelp(page)
 	end
 end
 
-local PAGES = {
-	{ group = "PermaPet", power = {
+-- A page whose settings are ns.char[name], so "Reset page" touches only those.
+local function Own(def, name)
+	def.db = function()
+		return ns.char[name]
+	end
+	def.defaults = function()
+		return ns.ClassPet.TABLES[name]
+	end
+	return def
+end
+
+-- A power button for ns.char.classPower[key].
+local function ClassPower(key)
+	return {
 		get = function()
-			return ns.char.enabled ~= false
+			return ns.char.classPower[key] ~= false
 		end,
 		set = function(on)
-			ns.SetEnabled(on)
+			ns.char.classPower[key] = on and true or false
+			ns.ClassPet.Update()
 		end,
-	} },
-	{ key = "pet", label = L["Pet"], build = BuildPet, aliases = { "picks", "when" } },
-	{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
-}
+	}
+end
 
--- The Class pet page, only for classes with a class pet (Warlock, Hunter). Its settings are
--- ns.char.classPet, so Reset page touches nothing else.
-local CLASS_PAGE = { key = "classpet", label = L["Class pet"], build = BuildClassPet,
-	aliases = { "demon", "sacrifice", "warlock", "hunter" },
-	db = function()
-		return ns.char.classPet
-	end,
-	defaults = function()
-		return ns.ClassPet.DEFAULTS
-	end }
-
--- The pages for this character.
+-- The pages for this character: Pets, then the class's own section (Warlock or Hunter), then
+-- Commands. Each section has its own power button.
 local function Pages()
-	local out = {}
-	for _, def in ipairs(PAGES) do
+	local class = ns.ClassPet.Class()
+	local out = {
+		{ group = "PermaPet" }, -- the window's own heading, not shown
+		{ group = L["Pets"], power = {
+			get = function()
+				return ns.char.enabled ~= false
+			end,
+			set = function(on)
+				ns.SetEnabled(on)
+			end,
+		} },
+		{ key = "pet", label = L["Pet"], build = BuildPet, aliases = { "picks", "when" } },
+	}
+	local function Add(def)
 		out[#out + 1] = def
-		if def.key == "pet" and ns.ClassPet.HasPage(ns.ClassPet.Class()) then
-			out[#out + 1] = CLASS_PAGE
-		end
 	end
+	if class == "WARLOCK" then
+		Add({ group = L["Warlock"], power = ClassPower("warlock") })
+		Add(Own({ key = "warlock", label = L["Demonic Sacrifice"], build = BuildWarlock,
+			aliases = { "classpet", "demon", "sacrifice" } }, "warlock"))
+		Add(Own({ key = "dungeons", label = L["Dungeons"], build = BuildDungeons }, "warlockDungeon"))
+		Add(Own({ key = "warlockicon", label = L["Icon"], build = BuildWarlockIcon, aliases = { "icon" } },
+			"warlockIcon"))
+	elseif class == "HUNTER" then
+		Add({ group = L["Hunter"], power = ClassPower("hunter") })
+		Add(Own({ key = "hunter", label = L["Pet key"], build = BuildHunter, aliases = { "classpet" } }, "hunter"))
+		Add(Own({ key = "huntericon", label = L["Icon"], build = BuildHunterIcon, aliases = { "icon" } },
+			"hunterIcon"))
+	end
+	Add({ group = "PermaPet" })
+	Add({ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false })
 	return out
 end
 

@@ -341,17 +341,34 @@ end)
 
 local WARLOCK = { ["Summon Imp"] = 688, ["Summon Voidwalker"] = 697, ["Summon Succubus"] = 712,
 	["Summon Felhunter"] = 691, ["Demonic Sacrifice"] = 18788, ["Fel Domination"] = 18708 }
+local HUNTER = { ["Call Pet"] = 883, ["Revive Pet"] = 982, ["Mend Pet"] = 136, ["Feed Pet"] = 6991 }
 
 -- Logs in a Warlock (or class) knowing spells.
-local function Lock(class, spells, char)
+local function Lock(class, spells, char, extra)
 	local state = Mock.DefaultState()
 	state.class = class or "WARLOCK"
 	state.spells = spells or WARLOCK
 	state.shards = 3
 	state.savedChar = char
+	for k, v in pairs(extra or {}) do
+		state[k] = v
+	end
 	_G.PermaPetClassPet = nil
 	local ns = Mock.Login(state)
 	return ns, state, _G.PermaPetClassPet
+end
+
+-- The page defs of a settings window, by key, and the group headings in order.
+local function Defs(ns)
+	local keys, groups = {}, {}
+	for _, def in ipairs(ns.Settings.Window().defs) do
+		if def.key then
+			keys[def.key] = def
+		else
+			groups[#groups + 1] = def.group
+		end
+	end
+	return keys, groups
 end
 
 test("Warlock macro: sacrifice the right demon, else summon it", function()
@@ -371,18 +388,32 @@ test("Warlock macro: sacrifice the right demon, else summon it", function()
 		"/stopmacro [pet:Succubus]\n/cast Summon Succubus", "Demonic Pact: the demon to keep out")
 end)
 
-test("Hunter macro: call, revive, mend", function()
+test("Hunter macro: feed out of combat, call, revive, mend", function()
 	local ns = Mock.Login(Mock.DefaultState())
-	eq(ns.ClassPet.HunterMacro({ call = "Call Pet", revive = "Revive Pet", mend = "Mend Pet" }),
+	local M = ns.ClassPet.HunterMacro
+	eq(M({ call = "Call Pet", revive = "Revive Pet", mend = "Mend Pet" }),
 		"/cast [nopet] Call Pet\n/cast [@pet,dead][nopet] Revive Pet\n/cast [@pet,exists,nodead] Mend Pet")
-	eq(ns.ClassPet.HunterMacro({ call = "Call Pet" }), "/cast [nopet] Call Pet", "low level")
-	eq(ns.ClassPet.HunterMacro({}), nil)
+	eq(M({ call = "Call Pet", feed = "Feed Pet", food = "Tough Jerky" }),
+		"/cast [nocombat,@pet,exists,nodead] Feed Pet\n/use [nocombat,@pet,exists,nodead] Tough Jerky\n"
+			.. "/stopmacro [nocombat,@pet,exists,nodead]\n/cast [nopet] Call Pet", "hungry")
+	eq(M({ call = "Call Pet", feed = "Feed Pet" }), "/cast [nopet] Call Pet", "no food: no feeding lines")
+	eq(M({}), nil)
 end)
 
-test("ShowIcon: only a Warlock out of combat with the buff gone", function()
+test("HunterNeed: dead, gone, hungry, all well", function()
+	local ns = Mock.Login(Mock.DefaultState())
+	local N = ns.ClassPet.HunterNeed
+	eq(N({ petOut = true, petDead = true }), "revive")
+	eq(N({ petOut = false }), "call")
+	eq(N({ petOut = true, happiness = 2, food = {} }), "feed")
+	eq(N({ petOut = true, happiness = 1 }), "hungry")
+	eq(N({ petOut = true, happiness = 3 }), nil)
+end)
+
+test("ShowIcon: out of combat, power and icon on, only when needed", function()
 	local ns = Mock.Login(Mock.DefaultState())
 	local S = ns.ClassPet.ShowIcon
-	local base = { class = "WARLOCK", reminder = true, sacrifice = true, summon = true }
+	local base = { class = "WARLOCK", on = true, icon = true, sacrifice = true, summon = true }
 	local function With(k, v)
 		local t = {}
 		for a, b in pairs(base) do
@@ -395,20 +426,22 @@ test("ShowIcon: only a Warlock out of combat with the buff gone", function()
 	eq(S(With("buffUp", true)), false, "buff on")
 	eq(S(With("combat", true)), false, "combat")
 	eq(S(With("dead", true)), false, "dead")
-	eq(S(With("reminder", false)), false, "turned off")
+	eq(S(With("icon", false)), false, "icon turned off")
+	eq(S(With("on", false)), false, "Warlock power off")
 	eq(S(With("sacrifice", false)), false, "no talent")
-	eq(S(With("class", "HUNTER")), false, "hunter")
 	eq(S(With("unlocked", true)), true, "unlocked shows it to move")
-	eq(S({ class = "WARLOCK", unlocked = true, combat = true }), false, "never in combat")
+	eq(S({ class = "HUNTER", on = true, icon = true, hunterState = "feed" }), true, "hunter: hungry")
+	eq(S({ class = "HUNTER", on = true, icon = true }), false, "hunter: all well")
+	eq(S({ class = "WARLOCK", on = true, unlocked = true, combat = true }), false, "never in combat")
 end)
 
-test("Warlock login: the key summons the Imp, the icon shows, a sacrifice hides it", function()
+test("Warlock login: the key summons the Imp, the icon shows with shards, a sacrifice hides it", function()
 	local ns, state, b = Lock()
 	assert(b, "button made")
 	eq(b:GetAttribute("macrotext"),
 		"/cast [pet:Imp] Demonic Sacrifice\n/stopmacro [pet:Imp]\n/cast [combat] Fel Domination\n/cast Summon Imp")
 	eq(b:IsShown(), true, "buff gone: icon")
-	-- summon the imp, learn nothing new (English family), sacrifice it
+	eq(b.count.text, "3", "Soul Shard count")
 	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 688)
 	state.demon = "Imp"
 	Mock.Fire("UNIT_PET", "player")
@@ -420,10 +453,13 @@ test("Warlock login: the key summons the Imp, the icon shows, a sacrifice hides 
 	eq(b:IsShown(), false, "buff on: no icon")
 	eq(ns.char.classPetSeen.buffs[99999], true, "its spell ID learned")
 	eq(b:GetAttribute("macrotext"), nil, "no Pact pick: the key leaves the buff alone")
+	ns.char.warlockIcon.shards = false
+	ns.ClassPet.Update()
+	eq(b.count.text, "", "count turned off")
 end)
 
 test("Warlock with Demonic Pact pick: third press summons the demon to keep, the buff stays", function()
-	local ns, state, b = Lock(nil, nil, { classPet = { demon = "imp", keep = "sayaad" } })
+	local ns, state, b = Lock(nil, nil, { warlock = { demon = "imp", keep = "sayaad" } })
 	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 18788)
 	Mock.RunTimers()
 	eq(b:GetAttribute("macrotext"),
@@ -437,13 +473,34 @@ test("Warlock with Demonic Pact pick: third press summons the demon to keep, the
 	eq(ns.char.classPetSeen.sacAt, 0, "the sacrificed kind again ends it")
 end)
 
-test("Warlock in a fight: changes wait, the icon hides", function()
+test("Warlock dungeon pair: used inside dungeons and raids when on", function()
+	local ns, state, b = Lock(nil, nil, { warlock = { demon = "felhunter", keep = "voidwalker" },
+		warlockDungeon = { on = true, demon = "imp", keep = "sayaad" } })
+	eq(b:GetAttribute("macrotext"):match("Summon Felhunter$") ~= nil, true, "outside: the usual pair")
+	state.instance = "party"
+	Mock.Fire("ZONE_CHANGED_NEW_AREA")
+	eq(b:GetAttribute("macrotext"):match("Summon Imp$") ~= nil, true, "in a dungeon: the dungeon pair")
+	ns.char.warlockDungeon.on = false
+	ns.ClassPet.Update()
+	eq(b:GetAttribute("macrotext"):match("Summon Felhunter$") ~= nil, true, "turned off")
+end)
+
+test("Warlock power off: the key does nothing, no icon", function()
+	local ns, _, b = Lock()
+	ns.char.classPower.warlock = false
+	ns.ClassPet.Update()
+	eq(b:GetAttribute("macrotext"), nil)
+	eq(b:IsShown(), false)
+end)
+
+test("Warlock in a fight: changes wait, the icon hides and locks", function()
 	local ns, state, b = Lock()
-	eq(b:IsShown(), true)
+	ns.ClassPet.SetUnlocked(true)
 	state.combat = true
 	Mock.Fire("PLAYER_REGEN_DISABLED")
 	eq(b:IsShown(), false, "hidden as the fight starts")
-	ns.char.classPet.demon = "felhunter"
+	eq(ns.ClassPet.IsUnlocked(), false, "locked")
+	ns.char.warlock.demon = "felhunter"
 	ns.ClassPet.Update()
 	eq(ns.ClassPet.Pending(), true)
 	state.combat = false
@@ -452,35 +509,105 @@ test("Warlock in a fight: changes wait, the icon hides", function()
 end)
 
 test("No Soul Shard dims the icon; the Imp needs none", function()
-	local ns, state, b = Lock(nil, nil, { classPet = { demon = "voidwalker" } })
+	local ns, state, b = Lock(nil, nil, { warlock = { demon = "voidwalker" } })
 	state.shards = 0
 	ns.ClassPet.Update()
 	eq(b.alpha, 0.45)
-	ns.char.classPet.demon = "imp"
+	ns.char.warlock.demon = "imp"
 	ns.ClassPet.Update()
 	eq(b.alpha, 1)
 end)
 
-test("Hunter: the key calls, revives, mends; no icon; page shows", function()
-	local ns, _, b = Lock("HUNTER", { ["Call Pet"] = 883, ["Revive Pet"] = 982, ["Mend Pet"] = 136 })
-	eq(b:GetAttribute("macrotext"),
-		"/cast [nopet] Call Pet\n/cast [@pet,dead][nopet] Revive Pet\n/cast [@pet,exists,nodead] Mend Pet")
-	eq(b:IsShown(), false)
-	ns.Settings.Open("classpet")
-	eq(ns.Settings.Window().current, "classpet")
+test("EllesmereUI unlock mode unlocks the icon and locks it again; a hand unlock stays", function()
+	local listener
+	local eui = {}
+	function eui:RegisterUnlockModeListener(name, fn)
+		listener = fn
+	end
+	local ns, _, b = Lock(nil, nil, nil, { eui = eui })
+	assert(listener, "registered")
+	listener(true)
+	eq(ns.ClassPet.IsUnlocked(), true)
+	eq(b:IsShown(), true)
+	listener(false)
+	eq(ns.ClassPet.IsUnlocked(), false)
+	ns.ClassPet.SetUnlocked(true)
+	listener(true)
+	listener(false)
+	eq(ns.ClassPet.IsUnlocked(), true, "unlocked by hand stays")
+	ns.ClassPet.SetUnlocked(false)
+	ns.char.warlockIcon.eui = false
+	listener(true)
+	eq(ns.ClassPet.IsUnlocked(), false, "turned off")
 end)
 
-test("Class pet page: Warlock builds it, a Priest has no such page or button", function()
+test("First test builds' settings move over", function()
+	local ns = Lock(nil, nil, { classPet = { demon = "felhunter", keep = "voidwalker", felDom = false,
+		reminder = false } })
+	eq(ns.char.warlock.demon, "felhunter")
+	eq(ns.char.warlock.keep, "voidwalker")
+	eq(ns.char.warlock.felDom, false)
+	eq(ns.char.warlockIcon.on, false)
+	eq(ns.char.classPet, nil)
+end)
+
+test("Hunter: hungry pet gets fed with the best food, icon shows; happy pet: no icon", function()
+	local ns, state, b = Lock("HUNTER", HUNTER, nil, { petOut = true, happiness = 2,
+		bag = { { 117, "Tough Jerky", 5, 10 }, { 2287, "Haunch of Meat", 15, 4 }, { 4540, "Tough Hunk of Bread", 20, 8 } },
+		edible = { [117] = true, [2287] = true } })
+	eq(b:GetAttribute("macrotext"),
+		"/cast [nocombat,@pet,exists,nodead] Feed Pet\n/use [nocombat,@pet,exists,nodead] Haunch of Meat\n"
+			.. "/stopmacro [nocombat,@pet,exists,nodead]\n/cast [nopet] Call Pet\n"
+			.. "/cast [@pet,dead][nopet] Revive Pet\n/cast [@pet,exists,nodead] Mend Pet")
+	eq(b:IsShown(), true, "hungry: icon")
+	state.happiness = 3
+	Mock.Fire("UNIT_HAPPINESS", "pet")
+	eq(b:IsShown(), false, "happy: no icon")
+	eq(b:GetAttribute("macrotext"):match("^/cast %[nopet%] Call Pet") ~= nil, true, "no feeding lines")
+	state.petDead = true
+	Mock.Fire("UNIT_HEALTH", "pet")
+	eq(b:IsShown(), true, "dead: icon")
+	ns.char.hunterIcon.on = false
+	ns.ClassPet.Update()
+	eq(b:IsShown(), false, "icon turned off")
+end)
+
+test("Hunter: feeding turned off, or no food it eats", function()
+	local ns, state, b = Lock("HUNTER", HUNTER, nil, { petOut = true, happiness = 1,
+		bag = { { 4540, "Tough Hunk of Bread", 20, 8 } }, edible = {} })
+	eq(b:IsShown(), true, "hungry with no food: icon")
+	eq(b.alpha, 0.45, "dim")
+	eq(b:GetAttribute("macrotext"):match("Feed Pet"), nil)
+	state.edible = { [4540] = true }
+	ns.char.hunter.feed = false
+	ns.ClassPet.Update()
+	eq(b:GetAttribute("macrotext"):match("Feed Pet"), nil, "feeding off")
+	eq(b:IsShown(), false, "no icon for hunger with feeding off")
+end)
+
+test("Menu: Pets, then the class section with a power button, then Commands", function()
 	local ns = Lock()
-	ns.Settings.Open("classpet")
-	eq(ns.Settings.Window().current, "classpet")
-	local ns2 = Lock("PRIEST", {})
-	eq(_G.PermaPetClassPet, nil, "no button")
-	local found = false
-	for _, def in ipairs(ns2.Settings.Window().defs) do
-		found = found or def.key == "classpet"
+	local keys, groups = Defs(ns)
+	assert(keys.warlock and keys.dungeons and keys.warlockicon, "warlock pages")
+	eq(keys.hunter, nil)
+	eq(table.concat(groups, ","), "PermaPet,Pets,Warlock,PermaPet")
+	for _, key in ipairs({ "pet", "warlock", "dungeons", "warlockicon", "help", "classpet" }) do
+		ns.Settings.Open(key)
 	end
-	eq(found, false)
+	eq(ns.lastError, nil)
+	local hns = Lock("HUNTER", HUNTER)
+	keys, groups = Defs(hns)
+	assert(keys.hunter and keys.huntericon, "hunter pages")
+	eq(table.concat(groups, ","), "PermaPet,Pets,Hunter,PermaPet")
+	for _, key in ipairs({ "hunter", "huntericon" }) do
+		hns.Settings.Open(key)
+	end
+	eq(hns.lastError, nil)
+	local pns = Lock("PRIEST", {})
+	eq(_G.PermaPetClassPet, nil, "no button")
+	keys, groups = Defs(pns)
+	eq(keys.warlock, nil)
+	eq(table.concat(groups, ","), "PermaPet,Pets,PermaPet")
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))
