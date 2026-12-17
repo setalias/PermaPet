@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-beta3
 
 ### Changed
 - The menu's Pets section is now Companions, so it doesn't mix up with Warlock and Hunter pets.
@@ -16,9 +16,6 @@
 - Hunter feeding picks the cheapest food that still keeps your pet happy. You can switch to highest level or biggest stack.
 - Hunter feeding keeps Well Fed buff food for you, can keep any food you can eat yourself, and has a Never feed list. The page shows what the next feeding will be.
 - Warlock: keep Soul Shards for other spells (off by default). Pick how many; at or below that, the keybind won't summon a demon that costs a shard. The Imp is free.
-
-### Fixed
-- On another class, the Hunter or Warlock page could show empty instead of greyed out.
 
 ## 1.3.0-beta2
 
