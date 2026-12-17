@@ -687,11 +687,11 @@ local function Pages()
 					ns.SetEnabled(on)
 				end,
 			} },
-		{ key = "warlock", label = L["Warlock"], build = BuildWarlock, collapsed = true,
+		{ key = "warlock", label = L["Warlock"], tag = L["beta"], build = BuildWarlock, collapsed = true,
 			power = ClassPower("warlock", "WARLOCK", L["Only for Warlocks."]),
 			reset = Resets("warlock", "warlockDungeon", "warlockIcon"),
 			aliases = { "classpet", "demon", "sacrifice", "dungeons", "warlockicon" } },
-		{ key = "hunter", label = L["Hunter"], build = BuildHunter, collapsed = true,
+		{ key = "hunter", label = L["Hunter"], tag = L["beta"], build = BuildHunter, collapsed = true,
 			power = ClassPower("hunter", "HUNTER", L["Only for Hunters."]),
 			reset = Resets("hunter", "hunterIcon"), aliases = { "huntericon" } },
 	}

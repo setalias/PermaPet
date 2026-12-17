@@ -613,6 +613,8 @@ test("Menu: Companions, Warlock, Hunter as headings; another class's is off for 
 	eq(table.concat(groups, ","), "PermaPet", "only the hidden heading")
 	eq(keys.help, nil, "no Commands page")
 	assert(keys.pet.power and keys.warlock.power and keys.hunter.power, "each a heading with power")
+	eq(keys.warlock.tag .. "," .. keys.hunter.tag, "beta,beta", "beta tag for everyone")
+	eq(keys.pet.tag, nil)
 	eq(keys.dungeons, nil, "no extra pages")
 	for _, key in ipairs({ "pet", "companion", "warlock", "dungeons", "warlockicon", "hunter", "huntericon",
 		"classpet" }) do

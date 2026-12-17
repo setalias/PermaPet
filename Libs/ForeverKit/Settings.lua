@@ -45,7 +45,8 @@
 -- A page def may carry power itself (same fields): then the page is its own heading in the nav,
 -- gold, with the power button beside it, and the page's sections listed under it. A click opens
 -- the page; a click on the open one folds its sections away or brings them back. collapsed = true
--- starts it folded; the window remembers each fold. reset = { { db = fn, defaults = table }, ... }
+-- starts it folded; the window remembers each fold. tag = "beta" (any page) shows a quiet grey word
+-- beside the name in the nav. reset = { { db = fn, defaults = table }, ... }
 -- lets one page reset several saved tables.
 --
 -- Finding things. The search box over the nav looks through every page's rows, headings, buttons
@@ -1526,13 +1527,21 @@ function Window:NavButton(nav, def)
 	local label = Text(b, headed and F.heading or F.nav, headed and C.gold or C.text)
 	label:SetPoint("LEFT", 18, 0)
 	label:SetText(def.label)
+	local after = label -- what the next piece beside the name sits after
+	if type(def.tag) == "string" and def.tag ~= "" then
+		-- A quiet grey word beside the name ("beta").
+		local tag = Text(b, F.note, C.dim)
+		tag:SetPoint("LEFT", label, "RIGHT", 6, 0)
+		tag:SetText(def.tag)
+		after = tag
+	end
 	local chevron
 	if headed then
 		-- Beside the name: down while the sections show, right while they are folded away.
 		chevron = b:CreateTexture(nil, "ARTWORK")
 		chevron:SetTexture(Kit.MEDIA .. "chevron")
 		chevron:SetSize(12, 12)
-		chevron:SetPoint("LEFT", label, "RIGHT", 6, 0)
+		chevron:SetPoint("LEFT", after, "RIGHT", 6, 0)
 	end
 	-- Selected: gold fade, bar and gold text. A page whose group is off reads dim. A page that is
 	-- its own heading is gold always, dim while off.

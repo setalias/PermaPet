@@ -150,4 +150,5 @@ ns.AddLocale("deDE", {
 	["1 shard"] = "1 Splitter",
 	["%d shards"] = "%d Splitter",
 	["Keeping your last %d Soul Shards for other spells."] = "Deine letzten %d Seelensplitter bleiben für andere Zauber.",
+	["beta"] = "Beta",
 })
