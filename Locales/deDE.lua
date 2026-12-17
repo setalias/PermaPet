@@ -10,8 +10,6 @@ ns.AddLocale("deDE", {
 	["30 minutes"] = "30 Minuten",
 	["A pet comes out at the next safe moment."] = "Ein Haustier kommt im nächsten sicheren Moment.",
 	["Comes back: %s"] = "Kommt zurück: %s",
-	["Commands"] = "Befehle",
-	["Every command."] = "Alle Befehle.",
 	["Favorite pet"] = "Lieblingshaustier",
 	["Hide my pet while I'm stealthed"] = "Haustier verstecken, solange ich verstohlen bin",
 	["It comes back when you step out."] = "Es kommt zurück, sobald du wieder sichtbar bist.",

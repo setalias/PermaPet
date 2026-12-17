@@ -276,7 +276,7 @@ end)
 
 test("settings window builds every page", function()
 	local ns = Start(nil, { current = "BattlePet-0-A", currentSpecies = 1 })
-	for _, key in ipairs({ "pet", "picks", "when", "help" }) do
+	for _, key in ipairs({ "pet", "picks", "when" }) do
 		ns.Settings.Open(key)
 	end
 end)
@@ -589,10 +589,11 @@ test("Menu: Companions, Warlock, Hunter as headings; another class's is off for 
 	local ns = Lock()
 	local keys, groups = Defs(ns)
 	local win = ns.Settings.Window()
-	eq(table.concat(groups, ","), "PermaPet,PermaPet", "only the hidden heading and the one over Commands")
+	eq(table.concat(groups, ","), "PermaPet", "only the hidden heading")
+	eq(keys.help, nil, "no Commands page")
 	assert(keys.pet.power and keys.warlock.power and keys.hunter.power, "each a heading with power")
 	eq(keys.dungeons, nil, "no extra pages")
-	for _, key in ipairs({ "pet", "companion", "warlock", "dungeons", "warlockicon", "hunter", "huntericon", "help",
+	for _, key in ipairs({ "pet", "companion", "warlock", "dungeons", "warlockicon", "hunter", "huntericon",
 		"classpet" }) do
 		ns.Settings.Open(key)
 	end

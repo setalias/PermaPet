@@ -428,14 +428,6 @@ local function BuildHunter(page)
 	AddKey(page)
 end
 
--- The Commands page.
-local function BuildHelp(page)
-	page:Section(L["Commands"])
-	for _, line in ipairs(ns.Help()) do
-		page:Text(line)
-	end
-end
-
 -- "Reset page" for the saved tables ns.char[name] of each name, and only those.
 local function Resets(...)
 	local out = {}
@@ -470,7 +462,7 @@ local function ClassPower(key, class, only)
 end
 
 -- The pages: Companions, Warlock, Hunter, each its own heading with a power button and its
--- sections under it (Warlock and Hunter start folded; greyed out on other classes), then Commands.
+-- sections under it (Warlock and Hunter start folded; greyed out on other classes).
 local function Pages()
 	return {
 		{ group = "PermaPet" }, -- the window's own heading, not shown
@@ -490,8 +482,6 @@ local function Pages()
 		{ key = "hunter", label = L["Hunter"], build = BuildHunter, collapsed = true,
 			power = ClassPower("hunter", "HUNTER", L["Only for Hunters."]),
 			reset = Resets("hunter", "hunterIcon"), aliases = { "huntericon" } },
-		{ group = "PermaPet" },
-		{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
 	}
 end
 

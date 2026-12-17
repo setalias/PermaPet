@@ -10,8 +10,6 @@ ns.AddLocale("frFR", {
 	["30 minutes"] = "30 minutes",
 	["A pet comes out at the next safe moment."] = "Une mascotte sort au prochain moment sûr.",
 	["Comes back: %s"] = "Revient : %s",
-	["Commands"] = "Commandes",
-	["Every command."] = "Toutes les commandes.",
 	["Favorite pet"] = "Mascotte favorite",
 	["Hide my pet while I'm stealthed"] = "Cacher ma mascotte quand je suis camouflé",
 	["It comes back when you step out."] = "Elle revient quand vous en sortez.",
