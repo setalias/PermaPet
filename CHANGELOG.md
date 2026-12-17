@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 ### Changed
 - Warlock and Hunter carry a quiet beta tag in the menu while they're new.
