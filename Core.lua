@@ -4,6 +4,7 @@
 -- The files:
 --   Pets.lua      the pet journal: which pets you own, which one is out, summon and dismiss
 --   Keeper.lua    keeps the pet out: which pet is wanted, when it is safe to summon, the triggers
+--   ClassPet.lua  one key for a Warlock's demon (summon, then Demonic Sacrifice) or a Hunter's pet
 --   Settings.lua  the settings window, the minimap button, the key bindings' labels
 
 local ADDON, ns = ...
@@ -68,6 +69,8 @@ local CHAR_DEFAULTS = {
 	respectDismiss = true, -- a pet you put away stays away until you zone or summon one
 	history = {}, -- pets out before the current one, newest first: { guid, species } (Previous pet)
 	rotateDone = 0, -- seconds played toward the next timed random pet (kept over logout)
+	classPet = {}, -- the Class pet page's settings (ClassPet.DEFAULTS fills it)
+	classPetSeen = {}, -- what the game showed about class pets (demon families, buff IDs, icon spot)
 }
 ns.CHAR_DEFAULTS = CHAR_DEFAULTS
 
@@ -83,6 +86,7 @@ local function Fill(db, defaults)
 		end
 	end
 end
+ns.Fill = Fill
 
 -- The addon's first name was PermanentPet. Its saved tables can only be read while that old copy is
 -- still installed and enabled; then they come over once, as copies.
@@ -313,7 +317,7 @@ ns.On("PLAYER_LOGIN", function()
 		ns.SayMoved()
 		return
 	end
-	for _, module in ipairs({ ns.Pets, ns.Keeper, ns.Settings }) do
+	for _, module in ipairs({ ns.Pets, ns.Keeper, ns.ClassPet, ns.Settings }) do
 		Safe("setup", module.Setup)
 	end
 end)

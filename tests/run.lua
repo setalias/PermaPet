@@ -336,5 +336,152 @@ test("no old copy: a fresh start, old command name still works", function()
 	eq(SLASH_PERMAPET3, "/permanentpet")
 end)
 
+
+-- ---------------------------------------------------------------- class pets
+
+local WARLOCK = { ["Summon Imp"] = 688, ["Summon Voidwalker"] = 697, ["Summon Succubus"] = 712,
+	["Summon Felhunter"] = 691, ["Demonic Sacrifice"] = 18788, ["Fel Domination"] = 18708 }
+
+-- Logs in a Warlock (or class) knowing spells.
+local function Lock(class, spells, char)
+	local state = Mock.DefaultState()
+	state.class = class or "WARLOCK"
+	state.spells = spells or WARLOCK
+	state.shards = 3
+	state.savedChar = char
+	_G.PermaPetClassPet = nil
+	local ns = Mock.Login(state)
+	return ns, state, _G.PermaPetClassPet
+end
+
+test("Warlock macro: sacrifice the right demon, else summon it", function()
+	local ns = Mock.Login(Mock.DefaultState())
+	local M = ns.ClassPet.WarlockMacro
+	eq(M({ summon = "Summon Imp", sacrifice = "Demonic Sacrifice", families = { "Imp" } }),
+		"/cast [pet:Imp] Demonic Sacrifice\n/stopmacro [pet:Imp]\n/cast Summon Imp")
+	eq(M({ summon = "Summon Felhunter", families = { "Felhunter" }, felDom = "Fel Domination" }),
+		"/stopmacro [pet:Felhunter]\n/cast [combat] Fel Domination\n/cast Summon Felhunter", "no talent")
+	eq(M({ summon = "Summon Succubus", sacrifice = "DS", families = { "Incubus", "Succubus" } }),
+		"/cast [pet:Incubus/Succubus] DS\n/stopmacro [pet:Incubus/Succubus]\n/cast Summon Succubus", "either family")
+	eq(M({ summon = nil }), nil, "demon not learned")
+	eq(M({ summon = "Summon Imp", sacrifice = "DS", families = { "Imp" }, buffUp = true }), nil,
+		"buff up, no demon to keep: nothing")
+	eq(M({ summon = "Summon Imp", sacrifice = "DS", families = { "Imp" }, buffUp = true,
+		keep = "Summon Succubus", keepFamilies = { "Succubus" } }),
+		"/stopmacro [pet:Succubus]\n/cast Summon Succubus", "Demonic Pact: the demon to keep out")
+end)
+
+test("Hunter macro: call, revive, mend", function()
+	local ns = Mock.Login(Mock.DefaultState())
+	eq(ns.ClassPet.HunterMacro({ call = "Call Pet", revive = "Revive Pet", mend = "Mend Pet" }),
+		"/cast [nopet] Call Pet\n/cast [@pet,dead][nopet] Revive Pet\n/cast [@pet,exists,nodead] Mend Pet")
+	eq(ns.ClassPet.HunterMacro({ call = "Call Pet" }), "/cast [nopet] Call Pet", "low level")
+	eq(ns.ClassPet.HunterMacro({}), nil)
+end)
+
+test("ShowIcon: only a Warlock out of combat with the buff gone", function()
+	local ns = Mock.Login(Mock.DefaultState())
+	local S = ns.ClassPet.ShowIcon
+	local base = { class = "WARLOCK", reminder = true, sacrifice = true, summon = true }
+	local function With(k, v)
+		local t = {}
+		for a, b in pairs(base) do
+			t[a] = b
+		end
+		t[k] = v
+		return t
+	end
+	eq(S(base), true)
+	eq(S(With("buffUp", true)), false, "buff on")
+	eq(S(With("combat", true)), false, "combat")
+	eq(S(With("dead", true)), false, "dead")
+	eq(S(With("reminder", false)), false, "turned off")
+	eq(S(With("sacrifice", false)), false, "no talent")
+	eq(S(With("class", "HUNTER")), false, "hunter")
+	eq(S(With("unlocked", true)), true, "unlocked shows it to move")
+	eq(S({ class = "WARLOCK", unlocked = true, combat = true }), false, "never in combat")
+end)
+
+test("Warlock login: the key summons the Imp, the icon shows, a sacrifice hides it", function()
+	local ns, state, b = Lock()
+	assert(b, "button made")
+	eq(b:GetAttribute("macrotext"),
+		"/cast [pet:Imp] Demonic Sacrifice\n/stopmacro [pet:Imp]\n/cast [combat] Fel Domination\n/cast Summon Imp")
+	eq(b:IsShown(), true, "buff gone: icon")
+	-- summon the imp, learn nothing new (English family), sacrifice it
+	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 688)
+	state.demon = "Imp"
+	Mock.Fire("UNIT_PET", "player")
+	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 18788)
+	state.demon = nil
+	state.buffs = { { name = "Burning Shadow", spellId = 99999, duration = 7200, expirationTime = state.now + 7200,
+		sourceUnit = "player" } }
+	Mock.RunTimers()
+	eq(b:IsShown(), false, "buff on: no icon")
+	eq(ns.char.classPetSeen.buffs[99999], true, "its spell ID learned")
+	eq(b:GetAttribute("macrotext"), nil, "no Pact pick: the key leaves the buff alone")
+end)
+
+test("Warlock with Demonic Pact pick: third press summons the demon to keep, the buff stays", function()
+	local ns, state, b = Lock(nil, nil, { classPet = { demon = "imp", keep = "sayaad" } })
+	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 18788)
+	Mock.RunTimers()
+	eq(b:GetAttribute("macrotext"),
+		"/stopmacro [pet:Incubus/Sayaad/Succubus]\n/cast [combat] Fel Domination\n/cast Summon Succubus")
+	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 712)
+	state.demon = "Sukkubus"
+	Mock.Fire("UNIT_PET", "player")
+	eq(ns.char.classPetSeen.families.sayaad.Sukkubus, true, "a new family name learned")
+	eq(ns.char.classPetSeen.sacAt > 0, true, "a different demon keeps the buff")
+	Mock.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 688)
+	eq(ns.char.classPetSeen.sacAt, 0, "the sacrificed kind again ends it")
+end)
+
+test("Warlock in a fight: changes wait, the icon hides", function()
+	local ns, state, b = Lock()
+	eq(b:IsShown(), true)
+	state.combat = true
+	Mock.Fire("PLAYER_REGEN_DISABLED")
+	eq(b:IsShown(), false, "hidden as the fight starts")
+	ns.char.classPet.demon = "felhunter"
+	ns.ClassPet.Update()
+	eq(ns.ClassPet.Pending(), true)
+	state.combat = false
+	Mock.Fire("PLAYER_REGEN_ENABLED")
+	eq(b:GetAttribute("macrotext"):match("Summon Felhunter$") ~= nil, true, "rebuilt after")
+end)
+
+test("No Soul Shard dims the icon; the Imp needs none", function()
+	local ns, state, b = Lock(nil, nil, { classPet = { demon = "voidwalker" } })
+	state.shards = 0
+	ns.ClassPet.Update()
+	eq(b.alpha, 0.45)
+	ns.char.classPet.demon = "imp"
+	ns.ClassPet.Update()
+	eq(b.alpha, 1)
+end)
+
+test("Hunter: the key calls, revives, mends; no icon; page shows", function()
+	local ns, _, b = Lock("HUNTER", { ["Call Pet"] = 883, ["Revive Pet"] = 982, ["Mend Pet"] = 136 })
+	eq(b:GetAttribute("macrotext"),
+		"/cast [nopet] Call Pet\n/cast [@pet,dead][nopet] Revive Pet\n/cast [@pet,exists,nodead] Mend Pet")
+	eq(b:IsShown(), false)
+	ns.Settings.Open("classpet")
+	eq(ns.Settings.Window().current, "classpet")
+end)
+
+test("Class pet page: Warlock builds it, a Priest has no such page or button", function()
+	local ns = Lock()
+	ns.Settings.Open("classpet")
+	eq(ns.Settings.Window().current, "classpet")
+	local ns2 = Lock("PRIEST", {})
+	eq(_G.PermaPetClassPet, nil, "no button")
+	local found = false
+	for _, def in ipairs(ns2.Settings.Window().defs) do
+		found = found or def.key == "classpet"
+	end
+	eq(found, false)
+end)
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

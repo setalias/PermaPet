@@ -32,4 +32,5 @@ Locales\frFR.lua
 Locales\esES.lua
 Pets.lua
 Keeper.lua
+ClassPet.lua
 Settings.lua

@@ -100,6 +100,16 @@ local function NewFrame(kind, name)
 	function f:GetChecked()
 		return self.checked == true
 	end
+	function f:GetFrameLevel()
+		return 1
+	end
+	f.attributes = {}
+	function f:SetAttribute(key, value)
+		self.attributes[key] = value
+	end
+	function f:GetAttribute(key)
+		return self.attributes[key]
+	end
 	setmetatable(f, {
 		-- Any game method the mock does not model is a no-op. Refresh and Paint are the kit's own
 		-- optional fields on its controls (never game methods), so those stay nil when unset.
@@ -266,9 +276,47 @@ local function Install(state)
 	_G.UnitChannelInfo = function() return nil end
 	_G.IsInInstance = function() return state.instance ~= "none", state.instance end
 	_G.C_UnitAuras = { GetAuraDataByIndex = function(_, i)
-		local name = state.buffs[i]
-		return name and { name = name } or nil
+		local b = state.buffs[i]
+		if type(b) == "table" then
+			return b
+		end
+		return b and { name = b } or nil
 	end }
+	-- Class pets: state.class, state.spells = { [name] = spellID } known, state.demon = family of the
+	-- pet out (nil: none), state.shards.
+	local SPELL_NAMES = {
+		[688] = "Summon Imp", [697] = "Summon Voidwalker", [712] = "Summon Succubus", [691] = "Summon Felhunter",
+		[18788] = "Demonic Sacrifice", [18708] = "Fel Domination", [883] = "Call Pet", [982] = "Revive Pet",
+		[136] = "Mend Pet",
+	}
+	_G.UnitClass = function()
+		return "Class", state.class or "PRIEST"
+	end
+	_G.C_Spell = {
+		GetSpellName = function(id)
+			return SPELL_NAMES[id]
+		end,
+		GetSpellInfo = function(name)
+			local id = (state.spells or {})[name]
+			return id and { name = name, spellID = id, iconID = 2000 + id } or nil
+		end,
+		GetSpellTexture = function(id)
+			return 3000 + id
+		end,
+	}
+	_G.UnitExists = function(unit)
+		return unit == "pet" and state.demon ~= nil
+	end
+	_G.UnitCreatureFamily = function()
+		return state.demon
+	end
+	_G.C_Item = { GetItemCount = function()
+		return state.shards or 0
+	end }
+	_G.time = function()
+		return state.now
+	end
+	_G.UIParent = NewFrame("Frame", "UIParent")
 	_G.wipe = function(t)
 		for k in pairs(t) do
 			t[k] = nil

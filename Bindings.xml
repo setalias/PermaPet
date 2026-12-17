@@ -11,4 +11,6 @@
 	<Binding name="PERMAPET_TOGGLE" category="ADDONS">
 		PermaPet_Toggle()
 	</Binding>
+	<Binding name="CLICK PermaPetClassPet:LeftButton" category="ADDONS">
+	</Binding>
 </Bindings>

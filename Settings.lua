@@ -256,6 +256,115 @@ local function BuildPet(page)
 	end)
 end
 
+-- ----------------------------------------------------------------- the Class pet page
+
+-- The four demons as pictures in a row: the summon icon, the name, the buff. A click picks it.
+local function DemonPicker(page)
+	local C = Kit.COLORS
+	local tiles = {}
+	local function Paint()
+		local chosen = ns.char.classPet.demon
+		for _, t in ipairs(tiles) do
+			local on = t.demon.key == chosen
+			t.outline(on and C.gold or C.line)
+			t.name:SetTextColor(unpack(on and C.gold or C.text))
+			t.icon:SetDesaturated(ns.ClassPet.Summon(t.demon) == nil)
+		end
+	end
+	for i, demon in ipairs(ns.ClassPet.DEMONS) do
+		local t = CreateFrame("Button", nil, page.content)
+		t.demon = demon
+		t:SetHeight(92)
+		Kit.Tex(t, C.row):SetAllPoints()
+		t.outline = Kit.Outline(t, C.line)
+		t.icon = t:CreateTexture(nil, "ARTWORK")
+		t.icon:SetSize(36, 36)
+		t.icon:SetPoint("TOP", 0, -8)
+		t.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		t.name = Kit.Text(t, 12, C.text)
+		t.name:SetPoint("TOPLEFT", 4, -48)
+		t.name:SetPoint("TOPRIGHT", -4, -48)
+		t.name:SetJustifyH("CENTER")
+		t.name:SetText(demon.name)
+		t.buff = Kit.Text(t, 11, C.dim)
+		t.buff:SetPoint("TOPLEFT", t.name, "BOTTOMLEFT", 0, -3)
+		t.buff:SetPoint("TOPRIGHT", t.name, "BOTTOMRIGHT", 0, -3)
+		t.buff:SetJustifyH("CENTER")
+		t.buff:SetWordWrap(true)
+		t.buff:SetText(demon.buff)
+		t:SetScript("OnClick", function()
+			ns.char.classPet.demon = demon.key
+			ns.ClassPet.Update()
+			Paint()
+		end)
+		tiles[i] = t
+	end
+	return page:Add({
+		tiles = tiles, -- for tests
+		refresh = function()
+			for _, t in ipairs(tiles) do
+				t.icon:SetTexture(ns.ClassPet.Icon(t.demon))
+			end
+			Paint()
+		end,
+		place = function(y, width)
+			local gap = 8
+			local w = math.floor((width - 20 - gap * 3) / 4)
+			for i, t in ipairs(tiles) do
+				t:ClearAllPoints()
+				t:SetPoint("TOPLEFT", 10 + (i - 1) * (w + gap), -(y + 6))
+				t:SetWidth(w)
+				t:Show()
+			end
+			return y + 6 + 92 + 8
+		end,
+	})
+end
+
+-- The Class pet page: the Warlock's demon and its icon, or the Hunter's key; then the key itself.
+local function BuildClassPet(page)
+	local CP = ns.ClassPet
+	if CP.Class() == "WARLOCK" then
+		page:Section(L["Demonic Sacrifice"])
+		page:Text(L["Pick the buff you want. Your key summons that demon, and pressed again it sacrifices it."])
+		DemonPicker(page)
+		local noTalent = page:Text("")
+		noTalent.refresh = function()
+			noTalent.fs:SetText(CP.Spell({ 18788 }, "Demonic Sacrifice") and ""
+				or L["You don't have Demonic Sacrifice, so the key only summons your demon."])
+		end
+		page:Dropdown(L["Then keep out"], L["Needs Demonic Pact: a third press summons this demon and the buff stays."],
+			function()
+				local out = { { "", L["None"] } }
+				for _, d in ipairs(CP.DEMONS) do
+					out[#out + 1] = { d.key, d.name }
+				end
+				return out
+			end, function()
+				return ns.char.classPet.keep
+			end, function(v)
+				ns.char.classPet.keep = v
+				CP.Update()
+			end)
+		page:Toggle("felDom", L["Fel Domination first in a fight"],
+			L["The summon is much faster. Out of a fight it takes its normal time."], CP.Update)
+		page:Toggle("reminder", L["Show an icon while the buff is gone"],
+			L["Out of combat only. Click it to summon or sacrifice."], CP.Update)
+		page:Check(L["Unlock the icon to move it"], nil, CP.IsUnlocked, CP.SetUnlocked)
+	else
+		page:Section(L["Your pet"])
+		page:Text(L["One key calls your pet, revives it when it's dead, and mends it when it's out."])
+	end
+	page:Section(L["Key"])
+	local key = page:Text("", 12, Kit.COLORS.text)
+	key.refresh = function()
+		local bound = CP.BoundKey()
+		key.fs:SetText(bound and L["Your key: %s"]:format(bound)
+			or L["No key yet. Bind one in the game's Key Bindings, under PermaPet."])
+	end
+	page:Text(L["For an action bar button, make a macro with this line: /click PermaPetClassPet"])
+end
+
 -- The Commands page.
 local function BuildHelp(page)
 	page:Section(L["Commands"])
@@ -277,6 +386,29 @@ local PAGES = {
 	{ key = "help", label = L["Commands"], subtitle = L["Every command."], build = BuildHelp, reset = false },
 }
 
+-- The Class pet page, only for classes with a class pet (Warlock, Hunter). Its settings are
+-- ns.char.classPet, so Reset page touches nothing else.
+local CLASS_PAGE = { key = "classpet", label = L["Class pet"], build = BuildClassPet,
+	aliases = { "demon", "sacrifice", "warlock", "hunter" },
+	db = function()
+		return ns.char.classPet
+	end,
+	defaults = function()
+		return ns.ClassPet.DEFAULTS
+	end }
+
+-- The pages for this character.
+local function Pages()
+	local out = {}
+	for _, def in ipairs(PAGES) do
+		out[#out + 1] = def
+		if def.key == "pet" and ns.ClassPet.HasPage(ns.ClassPet.Class()) then
+			out[#out + 1] = CLASS_PAGE
+		end
+	end
+	return out
+end
+
 -- ----------------------------------------------------------------- the window
 
 -- The window, made on first use.
@@ -290,10 +422,11 @@ function Settings.Window()
 			defaults = ns.CHAR_DEFAULTS,
 			onReset = function()
 				ns.Keeper.Changed()
+				ns.ClassPet.Update()
 			end,
 			header = { texture = ns.MEDIA .. "banner", width = BANNER_W, height = BANNER_H, texWidth = 1024,
 				texHeight = 256 },
-			pages = PAGES,
+			pages = Pages(),
 			onError = ns.Fault,
 			version = Kit.Version(ns.ADDON),
 			suite = "PermaPet",

@@ -24,6 +24,13 @@ globals = {
 -- Game API the addon reads.
 read_globals = {
 	"UnitGUID",
+	"UnitClass",
+	"UnitExists",
+	"UnitCreatureFamily",
+	"C_Spell",
+	"C_Item",
+	"UIParent",
+	"time",
 	"UnitName",
 	"LibStub",
 	"C_PetJournal",

@@ -3,6 +3,10 @@
 ## Unreleased
 
 ### Added
+- Class pet page for Warlocks: pick the Demonic Sacrifice buff you want from four demon pictures, and one key does the rest. The first press summons that demon, the next sacrifices it. With Demonic Pact, pick a demon to keep out and a third press summons it. In a fight, Fel Domination goes first.
+- A small icon shows out of combat while your sacrifice buff is gone. Click it to do the same as the key. It is dim with no Soul Shard, and you can turn it off or move it.
+- Class pet page for Hunters: one key calls your pet, revives it when it's dead, and mends it when it's out.
+- Bind the class pet key in the game's Key Bindings under PermaPet, or make a macro with /click PermaPetClassPet.
 - Previous pet: a key and /ppet back bring back the pet you had before. Press again to go further back.
 - Your target's pet: target any companion pet, press the key or type /ppet target, and your own copy comes out.
 
