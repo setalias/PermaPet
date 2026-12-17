@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0-beta2
 
 ### Added
 - The menu now has a Pets section, then Warlock or Hunter for those classes, each with its own power button.
