@@ -324,7 +324,9 @@ local function Install(state)
 	_G.UnitCreatureFamily = function()
 		return state.demon
 	end
-	-- state.bag = { { itemID, name, level, count } } in bag 0; state.edible = { [itemID] = true }.
+	-- state.bag = { { itemID, name, level, count, price, classID, buff } } in bag 0 (classID 0 food
+	-- and drink, 7 raw; buff: its tooltip says Well Fed); state.edible = { [itemID] = true };
+	-- state.petLevel = the pet's level.
 	local function BagItem(id)
 		for _, it in ipairs(state.bag or {}) do
 			if it[1] == id then
@@ -347,10 +349,20 @@ local function Install(state)
 		GetItemInfo = function(id)
 			local it = BagItem(id)
 			if it then
-				return it[2], nil, 1, it[3]
+				return it[2], nil, 1, it[3], nil, nil, nil, 20, nil, nil, it[5], it[6]
 			end
 		end,
 	}
+	_G.C_TooltipInfo = {
+		GetItemByID = function(id)
+			local it = BagItem(id)
+			return it and { lines = { { leftText = it[2] },
+				it[7] and { leftText = "Use: Restores health. If you eat for 10 seconds you will become well fed." } or nil } }
+		end,
+	}
+	_G.UnitLevel = function(unit)
+		return unit == "pet" and state.petLevel or 60
+	end
 	_G.C_Container = {
 		GetContainerNumSlots = function(bag)
 			return bag == 0 and #(state.bag or {}) or 0

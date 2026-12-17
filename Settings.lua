@@ -541,6 +541,83 @@ local function BuildHunter(page)
 	page:Text(L["One keybind calls your pet, revives it when it's dead, and mends it when it's out."])
 	Flag(page, "hunter", "feed", L["Feed my pet when it's not happy"],
 		L["Out of combat, the keybind feeds it food from your bags that it eats."], ns.ClassPet.Update)
+	local fed = function()
+		return ns.char.hunter.feed ~= false
+	end
+	local nextFood = page:Text("", 12, Kit.COLORS.text)
+	nextFood.refresh = function()
+		local food = ns.ClassPet.Food()
+		nextFood.fs:SetText(food and L["Next feeding: %s"]:format(food.name)
+			or L["Next feeding: no food in your bags that it eats."])
+	end
+
+	page:Section(L["Food"])
+	page:Dropdown(L["Which food first"], L["Food far below your pet's level makes it less happy, so that goes last."],
+		function()
+			return {
+				{ "cheap", L["Cheapest that keeps it happy"] },
+				{ "level", L["Highest level"] },
+				{ "stack", L["Biggest stack"] },
+			}
+		end, function()
+			return ns.char.hunter.order or "cheap"
+		end, function(v)
+			ns.char.hunter.order = v
+			ns.ClassPet.Update()
+			page:Refresh()
+		end, nil, fed)
+	page:Check(L["Keep food that makes you Well Fed"], L["The buff is for you, not your pet."], function()
+		return ns.char.hunter.keepBuff ~= false
+	end, function(v)
+		ns.char.hunter.keepBuff = v and true or false
+		ns.ClassPet.Update()
+		page:Refresh()
+	end, fed)
+	page:Check(L["Keep food I can eat myself"], L["Then it only gets raw meat, fish and the like."], function()
+		return ns.char.hunter.keepOwn == true
+	end, function(v)
+		ns.char.hunter.keepOwn = v and true or false
+		ns.ClassPet.Update()
+		page:Refresh()
+	end, fed)
+
+	page:Section(L["Never feed"])
+	page:Dropdown(L["Add a food"], L["Food in your bags that your pet eats."], function()
+		local out = { { "", "" } }
+		for _, f in ipairs(ns.ClassPet.EdibleInBags()) do
+			if not ns.char.hunterNever[f.itemID] then
+				out[#out + 1] = { f.itemID, f.name }
+			end
+		end
+		out[1][2] = #out > 1 and L["Pick a food"] or L["No food it eats in your bags"]
+		return out
+	end, function()
+		return ""
+	end, function(id)
+		if type(id) ~= "number" then
+			return
+		end
+		local name = Kit.String(C_Item.GetItemNameByID(id))
+		ns.char.hunterNever[id] = { name = name }
+		ns.ClassPet.Update()
+		page:Refresh()
+	end)
+	page:ItemList({
+		map = function()
+			return ns.char.hunterNever
+		end,
+		name = function(id, m)
+			return Kit.ItemName(id, m.name)
+		end,
+		summary = function(n)
+			return n == 0 and L["Nothing here. Add a food to keep it from your pet."]
+				or (n == 1 and L["%d food your pet never gets."] or L["%d foods your pet never gets."]):format(n)
+		end,
+		changed = function()
+			ns.ClassPet.Update()
+			page:Refresh()
+		end,
+	})
 
 	page:Section(L["Icon"])
 	Flag(page, "hunterIcon", "on", L["Show an icon when my pet needs me"],

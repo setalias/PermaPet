@@ -84,7 +84,11 @@ ClassPet.TABLES = {
 	},
 	hunter = {
 		feed = true, -- the key feeds a pet that is not happy (out of combat)
+		order = "cheap", -- which food first: "cheap" (cheapest that keeps it happy), "level", "stack"
+		keepBuff = true, -- never feed food that makes the player Well Fed
+		keepOwn = false, -- never feed food the player can eat (only raw food)
 	},
+	hunterNever = {}, -- [itemID] = { name = name }: food never fed (a list: "Reset page" leaves it)
 	hunterIcon = {
 		on = true, -- the icon while the pet is hungry, gone or dead
 		loyalty = true, -- a tooltip line while the pet is losing loyalty
@@ -384,32 +388,135 @@ function ClassPet.Happiness()
 	return Kit.Number(happiness), Kit.Number(loyaltyRate)
 end
 
--- The food in your bags the pet eats: the highest-level one, the bigger stack on a tie.
--- Returns { itemID, name, icon, level, count } or nil.
-function ClassPet.Food()
+-- How far below the pet's level a food may be and still give full happiness (classic: food more
+-- than 10 levels lower gives about half, 20 lower a quarter, 30 lower none). UNVERIFIED on Forever.
+ClassPet.FULL_GAP = 10
+
+-- True when food keeps a pet of petLevel fully happy (unknown levels count as yes).
+function ClassPet.FullFood(food, petLevel)
+	return not petLevel or not food.level or food.level <= 0 or petLevel - food.level <= ClassPet.FULL_GAP
+end
+
+-- The food to feed from foods ({ itemID, name, level, count, price }), pure. order "cheap": the
+-- cheapest that keeps the pet happy; "level": the highest level; "stack": the biggest stack that
+-- keeps it happy. When none keeps it happy, the highest level. nil when foods is empty.
+function ClassPet.PickFood(foods, petLevel, order)
+	local full = {}
+	for _, f in ipairs(foods) do
+		if ClassPet.FullFood(f, petLevel) then
+			full[#full + 1] = f
+		end
+	end
+	local function Better(a, b)
+		if order == "cheap" then
+			local pa, pb = a.price or math.huge, b.price or math.huge
+			if pa ~= pb then
+				return pa < pb
+			end
+			if (a.level or 0) ~= (b.level or 0) then
+				return (a.level or 0) < (b.level or 0)
+			end
+		elseif order == "stack" and (a.count or 0) ~= (b.count or 0) then
+			return (a.count or 0) > (b.count or 0)
+		end
+		if (a.level or 0) ~= (b.level or 0) then
+			return (a.level or 0) > (b.level or 0)
+		end
+		return (a.count or 0) > (b.count or 0)
+	end
+	local list = (order ~= "level" and #full > 0) and full or foods
+	if list == foods and order ~= "level" then
+		order = "level" -- nothing keeps it happy: the best there is
+	end
+	local best
+	for _, f in ipairs(list) do
+		if not best or Better(f, best) then
+			best = f
+		end
+	end
+	return best
+end
+
+local buffFood = {} -- [itemID] = true/false: its tooltip says it makes you Well Fed
+
+-- True when the item's tooltip says it makes you Well Fed (remembered per item).
+local function IsBuffFood(itemID)
+	if buffFood[itemID] == nil then
+		local T, found = C_TooltipInfo, false
+		local data = type(T) == "table" and type(T.GetItemByID) == "function" and Try(T.GetItemByID, itemID) or nil
+		local needle = L["well fed"]:lower()
+		for _, line in ipairs(type(data) == "table" and type(data.lines) == "table" and data.lines or {}) do
+			local text = type(line) == "table" and Kit.String(line.leftText)
+			if text and text:lower():find(needle, 1, true) then
+				found = true
+			end
+		end
+		buffFood[itemID] = found
+	end
+	return buffFood[itemID]
+end
+
+-- Every food in the bags this pet eats, minus the ones the settings keep from it:
+-- { { itemID, name, icon, level, count, price } }. Out of combat.
+function ClassPet.Foods()
 	local P, I = C_PetInfo, C_Item
 	if type(P) ~= "table" or type(P.CanPetEatItem) ~= "function" or type(I) ~= "table" then
-		return nil
+		return {}
 	end
-	local best, seen = nil, {}
+	local settings, never = ns.char.hunter, ns.char.hunterNever
+	local out, seen = {}, {}
 	for _, bag in ipairs(Kit.CarriedBags()) do
 		for slot = 1, Kit.NumSlots(bag) do
 			local item = Kit.SlotItem(bag, slot)
 			if item and not seen[item.itemID] then
 				seen[item.itemID] = true
-				if Try(P.CanPetEatItem, item.itemID) == true then
+				if Try(P.CanPetEatItem, item.itemID) == true and not never[item.itemID] then
 					local name = Kit.String(Try(I.GetItemNameByID, item.itemID))
-					local ok, _, _, _, level = pcall(I.GetItemInfo, item.itemID)
-					level = ok and Kit.Number(level) or 0
-					local count = Kit.Number(Try(I.GetItemCount, item.itemID)) or item.count or 1
-					if name and (not best or level > best.level or (level == best.level and count > best.count)) then
-						best = { itemID = item.itemID, name = name, icon = item.icon, level = level, count = count }
+					local ok, _, _, _, level, _, _, _, _, _, _, price, classID = pcall(I.GetItemInfo, item.itemID)
+					local own = ok and Kit.Number(classID) == 0 -- food and drink: the player can eat it
+					local keep = (settings.keepOwn and own) or (settings.keepBuff ~= false and IsBuffFood(item.itemID))
+					if name and not keep then
+						out[#out + 1] = { itemID = item.itemID, name = name, icon = item.icon,
+							level = ok and Kit.Number(level) or 0, price = ok and Kit.Number(price) or nil,
+							count = Kit.Number(Try(I.GetItemCount, item.itemID)) or item.count or 1 }
 					end
 				end
 			end
 		end
 	end
-	return best
+	return out
+end
+
+-- Every food in the bags this pet eats, the Never feed list ignored (for the menu's picker).
+function ClassPet.EdibleInBags()
+	local P = C_PetInfo
+	local out, seen = {}, {}
+	if type(P) ~= "table" or type(P.CanPetEatItem) ~= "function" then
+		return out
+	end
+	for _, bag in ipairs(Kit.CarriedBags()) do
+		for slot = 1, Kit.NumSlots(bag) do
+			local item = Kit.SlotItem(bag, slot)
+			if item and not seen[item.itemID] and Try(P.CanPetEatItem, item.itemID) == true then
+				seen[item.itemID] = true
+				local name = Kit.String(Try(C_Item.GetItemNameByID, item.itemID))
+				if name then
+					out[#out + 1] = { itemID = item.itemID, name = name }
+				end
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.name < b.name
+	end)
+	return out
+end
+
+-- The food the keybind feeds next, or nil (none in the bags, or all kept from the pet).
+function ClassPet.Food()
+	local petLevel = Kit.Number(Try(_G.UnitLevel, "pet"))
+	return ClassPet.PickFood(ClassPet.Foods(), petLevel and petLevel > 0 and petLevel or nil,
+		ns.char.hunter.order or "cheap")
 end
 
 -- What the Hunter icon is about (pure): "revive" (the pet is dead), "call" (no pet out), "feed"

@@ -551,9 +551,10 @@ test("First test builds' settings move over", function()
 	eq(ns.char.classPet, nil)
 end)
 
-test("Hunter: hungry pet gets fed with the best food, icon shows; happy pet: no icon", function()
-	local ns, state, b = Lock("HUNTER", HUNTER, nil, { petOut = true, happiness = 2,
-		bag = { { 117, "Tough Jerky", 5, 10 }, { 2287, "Haunch of Meat", 15, 4 }, { 4540, "Tough Hunk of Bread", 20, 8 } },
+test("Hunter: hungry pet gets fed, icon shows; happy pet: no icon", function()
+	local ns, state, b = Lock("HUNTER", HUNTER, nil, { petOut = true, happiness = 2, petLevel = 20,
+		bag = { { 117, "Tough Jerky", 5, 10, 1, 0 }, { 2287, "Haunch of Meat", 15, 4, 6, 0 },
+			{ 4540, "Tough Hunk of Bread", 20, 8, 1, 0 } },
 		edible = { [117] = true, [2287] = true } })
 	eq(b:GetAttribute("macrotext"),
 		"/cast [nocombat,@pet,exists,nodead] Feed Pet\n/use [nocombat,@pet,exists,nodead] Haunch of Meat\n"
@@ -694,6 +695,41 @@ test("Keybind set from the menu replaces the old one and can be cleared", functi
 	eq(ns.ClassPet.BoundKey(), "SHIFT-G")
 	ns.ClassPet.SetKey(nil)
 	eq(ns.ClassPet.BoundKey(), nil, "cleared")
+end)
+
+test("Hunter food: cheapest that keeps it happy, highest level, biggest stack", function()
+	local ns = Mock.Login(Mock.DefaultState())
+	local P = ns.ClassPet.PickFood
+	local jerky = { itemID = 117, level = 5, count = 10, price = 1 }
+	local haunch = { itemID = 2287, level = 15, count = 4, price = 6 }
+	local ribs = { itemID = 2681, level = 25, count = 2, price = 12 }
+	local foods = { jerky, haunch, ribs }
+	eq(P(foods, 20, "cheap").itemID, 2287, "jerky is 15 levels low: the cheapest that keeps it happy")
+	eq(P(foods, 10, "cheap").itemID, 117, "at 10 jerky is fine and cheapest")
+	eq(P(foods, 40, "cheap").itemID, 2681, "nothing keeps it happy: the highest level")
+	eq(P(foods, 20, "level").itemID, 2681)
+	eq(P(foods, 20, "stack").itemID, 2287, "biggest stack of those that keep it happy")
+	eq(P({}, 20, "cheap"), nil)
+	eq(P(foods, nil, "cheap").itemID, 117, "pet level unknown: all count")
+end)
+
+test("Hunter food: Well Fed food, my own food and the Never feed list are kept", function()
+	local ns, state = Lock("HUNTER", HUNTER, nil, { petOut = true, happiness = 2, petLevel = 20,
+		bag = { { 2287, "Haunch of Meat", 15, 4, 6, 0 }, { 724, "Goretusk Liver Pie", 15, 5, 2, 0, true },
+			{ 769, "Chunk of Boar Meat", 18, 6, 3, 7 } },
+		edible = { [2287] = true, [724] = true, [769] = true } })
+	eq(ns.ClassPet.Food().itemID, 769, "the buff pie is kept; boar meat is cheaper than the haunch")
+	ns.char.hunter.keepBuff = false
+	eq(ns.ClassPet.Food().itemID, 724, "pie allowed: cheapest")
+	ns.char.hunter.keepOwn = true
+	eq(ns.ClassPet.Food().itemID, 769, "only raw food")
+	ns.char.hunter.keepOwn = false
+	ns.char.hunterNever[724] = { name = "Goretusk Liver Pie" }
+	eq(ns.ClassPet.Food().itemID, 769, "never fed")
+	ns.Settings.Open("hunter")
+	eq(ns.lastError, nil)
+	state.bag = {}
+	eq(ns.ClassPet.Food(), nil)
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

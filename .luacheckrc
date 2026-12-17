@@ -23,6 +23,8 @@ globals = {
 
 -- Game API the addon reads.
 read_globals = {
+	"C_TooltipInfo",
+	"UnitLevel",
 	"IsShiftKeyDown",
 	"IsControlKeyDown",
 	"IsAltKeyDown",
