@@ -229,18 +229,18 @@ local function BuildPet(page)
 			C_Timer.After(0.5, Refresh)
 		end },
 	})
-	page:Text(L["Bind these and more to keys in the game's Key Bindings, under PermaPet."])
+	page:Text(L["Set keybinds for these and more in the game's Key Bindings, under PermaPet."])
 	-- Shows in the nav under Pet with the page's other sections.
 	page:Section(L["My picks"])
-	page:Text(L["Tick the pets to pick from. With none ticked, all your pets are in."])
+	page:Text(L["Select the pets to pick from. With none selected, all your pets are in."])
 	page:Buttons({
-		{ L["Tick all"], 110, function()
+		{ L["Select all"], 110, function()
 			for _, p in ipairs(ns.Pets.Owned()) do
 				ns.char.picks[p.guid] = true
 			end
 			Refresh()
 		end },
-		{ L["Untick all"], 110, function()
+		{ L["Select none"], 110, function()
 			wipe(ns.char.picks)
 			Refresh()
 		end },
@@ -253,6 +253,11 @@ local function BuildPet(page)
 	end, function(v)
 		ns.db.minimapHide = not v
 		Settings.UpdateMinimap()
+	end)
+	page:Check(L["Swap the minimap button's clicks"], nil, function()
+		return ns.db.minimapSwap == true
+	end, function(v)
+		ns.db.minimapSwap = v and true or false
 	end)
 end
 
@@ -351,28 +356,68 @@ local function Flag(page, name, key, label, note, onChange)
 	end)
 end
 
--- The Key section: the bound key, and the macro line for an action bar.
+-- The Keybind section: the bound keybind, and the macro line for an action bar.
 local function AddKey(page)
-	page:Section(L["Key"])
+	page:Section(L["Keybind"])
 	local key = page:Text("", 12, Kit.COLORS.text)
 	key.refresh = function()
 		local bound = ns.ClassPet.BoundKey()
-		key.fs:SetText(bound and L["Your key: %s"]:format(bound)
-			or L["No key yet. Bind one in the game's Key Bindings, under PermaPet."])
+		key.fs:SetText(bound and L["Your keybind: %s"]:format(bound)
+			or L["No keybind yet. Set one in the game's Key Bindings, under PermaPet."])
 	end
 	page:Text(L["For an action bar button, make a macro with this line: /click PermaPetClassPet"])
 end
 
--- Moving the icon: unlock, EllesmereUI's unlock mode (ns.char[name].eui), reset spot.
-local function AddMoving(page, name)
-	page:Check(L["Unlock the icon to move it"], nil, ns.ClassPet.IsUnlocked, ns.ClassPet.SetUnlocked)
-	Flag(page, name, "eui", L["Unlock with EllesmereUI"],
-		L["The icon unlocks and locks along with EllesmereUI's unlock mode."])
-	page:Buttons({
-		{ L["Reset spot"], 110, function()
+-- The Unlock buttons at the top of the Warlock and Hunter pages: they read Lock while unlocked.
+local lockButtons = {}
+local function LockLabel()
+	return ns.ClassPet.IsUnlocked() and L["Lock"] or L["Unlock"]
+end
+
+-- Brings every Unlock button's label up to date (the icon was locked or unlocked).
+function Settings.SyncLock()
+	for _, b in ipairs(lockButtons) do
+		b.label:SetText(LockLabel())
+	end
+end
+
+-- Unlock and Reset spot, first on the page, like every movable piece in the family.
+local function AddLock(page)
+	local row = page:Buttons({
+		{ L["Unlock"], 100, function()
+			ns.ClassPet.SetUnlocked(not ns.ClassPet.IsUnlocked())
+		end },
+		{ L["Reset spot"], 100, function()
 			ns.ClassPet.ResetSpot()
 		end },
 	})
+	local b = row and rawget(row, "buttons") and row.buttons[1]
+	if b and rawget(b, "label") then
+		lockButtons[#lockButtons + 1] = b
+		b.label:SetText(LockLabel())
+	end
+end
+
+-- Size, grid and EllesmereUI's unlock mode for the icon (ns.char[name]).
+local function AddMoving(page, name)
+	page:Slider(L["Size"], nil, 0.5, 2.5, 0.05, function()
+		return ns.char[name].scale or 1
+	end, function(v)
+		ns.char[name].scale = math.floor(v * 100 + 0.5) / 100
+		ns.ClassPet.Update()
+	end, function(v)
+		return ("%d%%"):format(math.floor(v * 100 + 0.5))
+	end)
+	Flag(page, name, "snap", L["Snap to grid"], L["The icon lines up on an invisible grid when you drop it."])
+	page:Slider(L["Grid size"], nil, 2, 32, 1, function()
+		return ns.char[name].grid or 8
+	end, function(v)
+		ns.char[name].grid = math.floor(v + 0.5)
+	end, function(v)
+		return tostring(math.floor(v + 0.5))
+	end)
+	Flag(page, name, "eui", L["Unlock with EllesmereUI"],
+		L["The icon unlocks and locks along with EllesmereUI's unlock mode."])
 end
 
 -- The Warlock page: Demonic Sacrifice (the demon, the one to keep out, Fel Domination), a second
@@ -384,13 +429,14 @@ local function BuildWarlock(page)
 	local dungeon = function()
 		return ns.char.warlockDungeon
 	end
+	AddLock(page)
 	page:Section(L["Demonic Sacrifice"])
-	page:Text(L["Pick the buff you want. Your key summons that demon, and pressed again it sacrifices it."])
+	page:Text(L["Pick the buff you want. Your keybind summons that demon, and pressed again it sacrifices it."])
 	DemonPicker(page, main)
 	local noTalent = page:Text("")
 	noTalent.refresh = function()
 		noTalent.fs:SetText(ns.ClassPet.Known("sacrifice") and ""
-			or L["You don't have Demonic Sacrifice, so the key only summons your demon."])
+			or L["You don't have Demonic Sacrifice, so the keybind only summons your demon."])
 	end
 	KeepDropdown(page, main)
 	Flag(page, "warlock", "felDom", L["Fel Domination first in a fight"],
@@ -415,10 +461,11 @@ end
 
 -- The Hunter page: what the key does, feeding, the icon, the key.
 local function BuildHunter(page)
+	AddLock(page)
 	page:Section(L["Your pet"])
-	page:Text(L["One key calls your pet, revives it when it's dead, and mends it when it's out."])
+	page:Text(L["One keybind calls your pet, revives it when it's dead, and mends it when it's out."])
 	Flag(page, "hunter", "feed", L["Feed my pet when it's not happy"],
-		L["Out of combat, the key feeds it food from your bags that it eats."], ns.ClassPet.Update)
+		L["Out of combat, the keybind feeds it food from your bags that it eats."], ns.ClassPet.Update)
 
 	page:Section(L["Icon"])
 	Flag(page, "hunterIcon", "on", L["Show an icon when my pet needs me"],
@@ -539,13 +586,15 @@ local function FillTooltip(tooltip)
 	if not ns.char.enabled then
 		tooltip:AddLine(L["Off for this character."], 0.8, 0.4, 0.4)
 	end
-	tooltip:AddLine(L["Left-click: settings"], 0.7, 0.7, 0.7)
-	tooltip:AddLine(L["Right-click: summon another pet"], 0.7, 0.7, 0.7)
+	local swap = ns.db.minimapSwap == true
+	tooltip:AddLine(swap and L["Left-click: summon another pet"] or L["Left-click: settings"], 0.7, 0.7, 0.7)
+	tooltip:AddLine(swap and L["Right-click: settings"] or L["Right-click: summon another pet"], 0.7, 0.7, 0.7)
 end
 
--- Left-click opens or closes settings, right-click brings out another pet.
+-- Left-click opens or closes settings, right-click brings out another pet ("Swap the minimap
+-- button's clicks" turns them around).
 function Settings.Click(button)
-	if button == "RightButton" then
+	if (button == "RightButton") ~= (ns.db.minimapSwap == true) then
 		ns.Keeper.Next()
 	else
 		Settings.Toggle()

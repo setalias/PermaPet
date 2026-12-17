@@ -617,7 +617,7 @@ test("Menu: Companions, Warlock, Hunter as headings; another class's is off for 
 	for _, sec in ipairs(page.sections) do
 		labels[#labels + 1] = sec.label
 	end
-	eq(table.concat(labels, ","), "Demonic Sacrifice,Dungeons and raids,Icon,Key")
+	eq(table.concat(labels, ","), "Demonic Sacrifice,Dungeons and raids,Icon,Keybind")
 	ns.char.warlockIcon.shards = false
 	ns.char.warlockDungeon.on = true
 	page:Refresh()
@@ -638,6 +638,35 @@ test("Menu: Companions, Warlock, Hunter as headings; another class's is off for 
 	eq(pns.lastError, nil)
 	eq(pns.Settings.Window():IsOff(keys.warlock), true)
 	eq(pns.Settings.Window():IsOff(keys.hunter), true)
+end)
+
+test("Icon mover: Unlock button reads Lock while unlocked; the minimap clicks swap", function()
+	local ns = Lock()
+	ns.Settings.Open("warlock")
+	local page = ns.Settings.Window().pages.warlock
+	local row = page.items[1]
+	assert(row and row.buttons, "Unlock and Reset spot come first on the page")
+	local unlock = row.buttons[1]
+	eq(unlock.label:GetText(), "Unlock")
+	ns.ClassPet.SetUnlocked(true)
+	eq(unlock.label:GetText(), "Lock", "reads Lock while unlocked")
+	ns.ClassPet.SetUnlocked(false)
+	eq(unlock.label:GetText(), "Unlock")
+	eq(ns.char.warlockIcon.scale, 1)
+	eq(ns.char.warlockIcon.snap, true, "snap on by default")
+	local opened, summoned = 0, 0
+	local toggle, nextPet = ns.Settings.Toggle, ns.Keeper.Next
+	ns.Settings.Toggle = function() opened = opened + 1 end
+	ns.Keeper.Next = function() summoned = summoned + 1 end
+	ns.Settings.Click("LeftButton")
+	ns.Settings.Click("RightButton")
+	eq(opened .. "," .. summoned, "1,1")
+	ns.db.minimapSwap = true
+	ns.Settings.Click("LeftButton")
+	eq(summoned, 2, "swapped: left-click summons")
+	ns.Settings.Click("RightButton")
+	eq(opened, 2, "swapped: right-click opens settings")
+	ns.Settings.Toggle, ns.Keeper.Next = toggle, nextPet
 end)
 
 print(("%d passed, %d failed"):format(passed, failed))

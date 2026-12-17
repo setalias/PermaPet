@@ -49,6 +49,7 @@ end
 -- Account-wide: only the minimap button.
 local DEFAULTS = {
 	minimapHide = false,
+	minimapSwap = false, -- true: left-click summons another pet, right-click opens settings
 }
 ns.DEFAULTS = DEFAULTS
 

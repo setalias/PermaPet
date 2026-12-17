@@ -78,6 +78,9 @@ ClassPet.TABLES = {
 		on = true, -- the icon while the buff is gone
 		shards = true, -- the Soul Shard count on it
 		eui = true, -- EllesmereUI's unlock mode unlocks it too
+		scale = 1, -- its size
+		snap = true, -- a dragged icon lines up on an invisible grid
+		grid = 8, -- the grid's size in pixels
 	},
 	hunter = {
 		feed = true, -- the key feeds a pet that is not happy (out of combat)
@@ -86,6 +89,9 @@ ClassPet.TABLES = {
 		on = true, -- the icon while the pet is hungry, gone or dead
 		loyalty = true, -- a tooltip line while the pet is losing loyalty
 		eui = true,
+		scale = 1,
+		snap = true,
+		grid = 8,
 	},
 	-- What the game showed us: families = { [demon] = { [family] = true } }, buffs = { [spellID] = true },
 	-- sacAt = time() of the last sacrifice (0: none since it was cancelled or you died), sacDemon =
@@ -506,6 +512,31 @@ local function HideTip()
 	end
 end
 
+-- The icon settings of this character's class.
+local function IconDB()
+	return ClassPet.Class() == "WARLOCK" and ns.char.warlockIcon or ns.char.hunterIcon
+end
+
+-- Lines a frame you just dropped up on an invisible grid (the icon's grid size, measured from
+-- the middle of the screen) and anchors it at the screen's center.
+local function Snap(f)
+	local db = IconDB()
+	if not (db and db.snap ~= false and f.GetCenter) then
+		return
+	end
+	local cx, cy = f:GetCenter()
+	local ux, uy = UIParent:GetCenter()
+	if not (cx and cy and ux and uy) then
+		return
+	end
+	local scale = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local g = math.max(2, tonumber(db.grid) or 8)
+	local dx = math.floor((cx * scale - ux) / g + 0.5) * g
+	local dy = math.floor((cy * scale - uy) / g + 0.5) * g
+	f:ClearAllPoints()
+	f:SetPoint("CENTER", UIParent, "CENTER", dx / scale, dy / scale)
+end
+
 -- Makes the button (once, out of combat). The key clicks it even while it is hidden.
 local function Make()
 	if button then
@@ -536,6 +567,13 @@ local function Make()
 	mover:SetAllPoints()
 	mover:SetFrameLevel(button:GetFrameLevel() + 10)
 	Kit.Tex(mover, { 1, 0.82, 0, 0.18 }, "OVERLAY"):SetAllPoints()
+	-- Its name under it on a soft dark plate, so you know what you are dragging.
+	local plate = CreateFrame("Frame", nil, mover)
+	plate:SetPoint("TOP", mover, "BOTTOM", 0, -2)
+	plate:SetSize(ICON_SIZE + 24, 16)
+	Kit.Tex(plate, { 0, 0, 0, 0.6 }, "BACKGROUND"):SetAllPoints()
+	mover.label = Kit.Text(plate, 11, Kit.COLORS.text)
+	mover.label:SetPoint("CENTER")
 	mover:EnableMouse(true)
 	mover:RegisterForDrag("LeftButton")
 	mover:SetScript("OnEnter", function()
@@ -549,6 +587,7 @@ local function Make()
 	end)
 	mover:SetScript("OnDragStop", function()
 		button:StopMovingOrSizing()
+		Snap(button)
 		Kit.SavePoint(ns.char.classPetSeen, button, "point")
 	end)
 	mover:Hide()
@@ -571,11 +610,6 @@ end
 function ClassPet.ResetSpot()
 	ns.char.classPetSeen.point = {}
 	ClassPet.PlaceIcon()
-end
-
--- The icon settings of this character's class.
-local function IconDB()
-	return ClassPet.Class() == "WARLOCK" and ns.char.warlockIcon or ns.char.hunterIcon
 end
 
 -- The Hunter's pet now (out of combat): sets hunterState and ClassPet.food.
@@ -631,6 +665,8 @@ function ClassPet.Update()
 	b:SetAlpha((dim and not unlocked) and 0.45 or 1)
 	local shards = warlock and ns.char.warlockIcon.shards ~= false and ClassPet.Shards() or nil
 	b.count:SetText(shards and tostring(shards) or "")
+	b:SetScale(math.max(0.5, math.min(2.5, tonumber(IconDB().scale) or 1)))
+	mover.label:SetText(warlock and L["demon"] or L["pet"])
 	mover:SetShown(unlocked)
 	b:SetShown(show)
 end
@@ -645,6 +681,9 @@ function ClassPet.SetUnlocked(on)
 		euiOpened = false
 	end
 	ClassPet.Update()
+	if ns.Settings and ns.Settings.SyncLock then
+		ns.Settings.SyncLock()
+	end
 end
 
 -- True while the icon is unlocked.
@@ -768,6 +807,9 @@ function ClassPet.Setup()
 		if button then
 			mover:Hide()
 			button:Hide()
+		end
+		if ns.Settings and ns.Settings.SyncLock then
+			ns.Settings.SyncLock()
 		end
 	end)
 	ns.On("PLAYER_REGEN_ENABLED", ClassPet.Update)
