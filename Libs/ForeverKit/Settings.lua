@@ -41,6 +41,7 @@
 -- power.unavailable = fn() -> text or nil (optional): while it returns text (for example "Only
 -- for Warlocks."), the group stays off, its power button does nothing, and the text shows in the
 -- button's tooltip and as the page's subtitle.
+-- power.name = "Chat filtering" (optional): what "%s is off" names; else the group or page label.
 --
 -- A page def may carry power itself (same fields): then the page is its own heading in the nav,
 -- gold, with the power button beside it, and the page's sections listed under it. A click opens
@@ -80,6 +81,7 @@ local ROW_H, PAD = 30, 20
 local TITLE_H = 42 -- the page's title strip, over the page
 local SEARCH_H, FOOT_H, OUTLINE_H = 44, 32, 20 -- the search box strip, the nav's foot, a section entry
 local SUITE_SIZE, REST = 24, 0.8 -- a switcher button in the nav's foot; how bright it sits until hovered
+local VERSION_ROOM = 70 -- the least width the version keeps beside the icons before it moves to its own line
 local MAX_HITS = 60
 local POWER_ICON, POWER_BOX = 14, 30 -- a heading's power button: the icon drawn, and the square that takes the click
 local HEAD_ICON = 16 -- an addon's icon beside its heading, in a window that lists several addons
@@ -1279,7 +1281,7 @@ function Window:PaintPower()
 		local owner = off and self:PowerOf(page.def)
 		self.frame.subtitle:SetText(off
 			and (Unavailable(owner) or Kit.L["%s is off. Turn it on with the power button in the menu."]:format(
-				owner.group or owner.label))
+				owner.power.name or owner.group or owner.label))
 			or (page.def.subtitle or ""))
 	end
 	for i, d in ipairs(self.footer or {}) do
@@ -2468,7 +2470,7 @@ end
 -- (BagsNasty -> BN, PackYerBags -> PYB, FullSend -> FS), at most four letters; PermaPet -> PET.
 -- Addons whose capitals would clash with another's: PermaPet would be PanicProtocol's PP.
 -- PermanentPet is PermaPet's first name, for copies of that version still installed.
-local SUITE_BADGES = { PermaPet = "PET", PermanentPet = "PET" }
+local SUITE_BADGES = { PermaPet = "PET", PermanentPet = "PET", Baleen = "BL" }
 function Kit.SuiteBadge(entry)
 	if type(entry.badge) == "string" and entry.badge ~= "" then
 		return entry.badge
@@ -2487,7 +2489,7 @@ end
 -- art/<initials>.png by tools/make-icons.py), or nil when the kit has none. Addons use it for
 -- their minimap button, and their TOC IconTexture points at the same file.
 -- GS is FullSend's art under its first name, GetSent, for copies of that version still installed.
-local BADGES = { BN = true, PYB = true, PP = true, TR = true, FS = true, GS = true, GF = true, PET = true }
+local BADGES = { BN = true, PYB = true, PP = true, TR = true, FS = true, GS = true, GF = true, PET = true, BL = true }
 function Kit.BadgeIcon(key)
 	local initials = Kit.SuiteBadge({ key = key })
 	return BADGES[initials] and (Kit.MEDIA .. "badge_" .. initials) or nil
@@ -2666,19 +2668,36 @@ function Window:CreateNavFoot(nav)
 	if #others == 0 and not self.version then
 		return 0
 	end
+	-- One line while the icons and the version fit side by side. With more addons the icons wrap
+	-- into rows that fill the column, and the version gets its own line under them.
+	local step = SUITE_SIZE + 4
+	local room = NAV_W - 24 + 4 -- 12 px in from each side; the last icon needs no gap after it
+	local perRow = math.max(1, math.floor(room / step))
+	local oneLine = #others * step + (self.version and VERSION_ROOM or 0) <= room
+	local rows = oneLine and 1 or math.ceil(#others / perRow)
+	local height = FOOT_H
+	if not oneLine then
+		height = 8 + rows * step + (self.version and 18 or 4)
+	end
 	local foot = CreateFrame("Frame", nil, nav)
 	foot:SetPoint("BOTTOMLEFT")
 	foot:SetPoint("BOTTOMRIGHT")
-	foot:SetHeight(FOOT_H)
+	foot:SetHeight(height)
 	local line = Tex(foot, C.line, "ARTWORK")
 	line:SetHeight(1)
 	line:SetPoint("TOPLEFT", 12, 0)
 	line:SetPoint("TOPRIGHT", -12, 0)
 	if self.version then
 		local fs = Text(foot, F.note, C.dim)
-		fs:SetPoint("LEFT", 18, 0)
-		-- Stop short of the switcher buttons; a long test version is cut rather than overlapped.
-		fs:SetPoint("RIGHT", -(12 + #others * (SUITE_SIZE + 4) + 2), 0)
+		if oneLine then
+			fs:SetPoint("LEFT", 18, 0)
+			-- Stop short of the switcher buttons; a long test version is cut rather than overlapped.
+			fs:SetPoint("RIGHT", -(12 + #others * step + 2), 0)
+		else
+			fs:SetPoint("BOTTOMLEFT", 18, 7)
+			fs:SetPoint("BOTTOMRIGHT", -12, 7)
+			fs:SetJustifyH("LEFT")
+		end
 		fs:SetWordWrap(false)
 		fs:SetText(self.version)
 		fs:SetAlpha(0.8)
@@ -2687,7 +2706,14 @@ function Window:CreateNavFoot(nav)
 	for i, e in ipairs(others) do
 		local b = CreateFrame("Button", nil, foot)
 		b:SetSize(SUITE_SIZE, SUITE_SIZE)
-		b:SetPoint("RIGHT", -(12 + (i - 1) * (SUITE_SIZE + 4)), 0)
+		if oneLine then
+			b:SetPoint("RIGHT", -(12 + (i - 1) * step), 0)
+		else
+			-- Rows from the top, filled right to left like the single line, so the icons keep
+			-- their order and the column's right edge.
+			local row, col = math.floor((i - 1) / perRow), (i - 1) % perRow
+			b:SetPoint("TOPRIGHT", -(12 + col * step), -(8 + row * step))
+		end
 		-- The addon's painted icon (the same one its minimap button wears). An addon the kit has
 		-- no icon for gets its initials in gold on a plain dark tile.
 		local icon = b:CreateTexture(nil, "ARTWORK")
@@ -2722,7 +2748,7 @@ function Window:CreateNavFoot(nav)
 		end)
 		self.suiteButtons[i] = b
 	end
-	return FOOT_H
+	return height
 end
 
 -- The footer: the window's own buttons, then Close on the right.
