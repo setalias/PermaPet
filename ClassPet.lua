@@ -405,6 +405,30 @@ function ClassPet.Happiness()
 	return Kit.Number(happiness), Kit.Number(loyaltyRate)
 end
 
+-- Feed Pet's eating buff on the pet (Classic's spell ID and English name; other languages are
+-- learned by ID).
+local EATING_IDS = { [1539] = true }
+local EATING_NAMES = { ["Feed Pet Effect"] = true }
+
+-- True while the pet is eating (out of combat): feeding again then only wastes food.
+function ClassPet.PetEating()
+	local A = C_UnitAuras
+	if type(A) ~= "table" or type(A.GetAuraDataByIndex) ~= "function" or Kit.InCombat() then
+		return false
+	end
+	for i = 1, 40 do
+		local aura = Try(A.GetAuraDataByIndex, "pet", i, "HELPFUL")
+		if type(aura) ~= "table" then
+			break
+		end
+		local id, name = Kit.Number(aura.spellId), Kit.String(aura.name)
+		if (id and EATING_IDS[id]) or (name and EATING_NAMES[name]) then
+			return true
+		end
+	end
+	return false
+end
+
 -- How far below the pet's level a food may be and still give full happiness (classic: food more
 -- than 10 levels lower gives about half, 20 lower a quarter, 30 lower none). UNVERIFIED on Forever.
 ClassPet.FULL_GAP = 10
@@ -537,14 +561,14 @@ function ClassPet.Food()
 end
 
 -- What the Hunter icon is about (pure): "revive" (the pet is dead), "call" (no pet out), "feed"
--- (out and not happy, with food), "hungry" (not happy, no food), or nil (all is well).
--- s = { petOut, petDead, happiness, food }.
+-- (out and not happy, with food), "hungry" (not happy, no food), or nil (all is well, or it is
+-- eating right now). s = { petOut, petDead, happiness, food, eating }.
 function ClassPet.HunterNeed(s)
 	if s.petDead then
 		return "revive"
 	elseif not s.petOut then
 		return "call"
-	elseif s.happiness and s.happiness < HAPPY then
+	elseif s.happiness and s.happiness < HAPPY and not s.eating then
 		return s.food and "feed" or "hungry"
 	end
 	return nil
@@ -755,7 +779,8 @@ local function ReadHunterPet()
 		ClassPet.food = ClassPet.Food()
 	end
 	hunterState = ClassPet.HunterNeed({ petOut = petOut, petDead = petOut and Try(UnitIsDead, "pet") == true,
-		happiness = happiness, food = ClassPet.food })
+		happiness = happiness, food = ClassPet.food,
+		eating = petOut and happiness and happiness < HAPPY and ClassPet.PetEating() })
 	if (hunterState == "feed" or hunterState == "hungry") and ns.char.hunter.feed == false then
 		hunterState = nil
 	end

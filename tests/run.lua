@@ -408,6 +408,7 @@ test("HunterNeed: dead, gone, hungry, all well", function()
 	eq(N({ petOut = true, happiness = 2, food = {} }), "feed")
 	eq(N({ petOut = true, happiness = 1 }), "hungry")
 	eq(N({ petOut = true, happiness = 3 }), nil)
+	eq(N({ petOut = true, happiness = 2, food = {}, eating = true }), nil)
 end)
 
 test("ShowIcon: out of combat, power and icon on, only when needed", function()
