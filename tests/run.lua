@@ -403,8 +403,10 @@ end)
 test("HunterNeed: dead, gone, hungry, all well", function()
 	local ns = Mock.Login(Mock.DefaultState())
 	local N = ns.ClassPet.HunterNeed
-	eq(N({ petOut = true, petDead = true }), "revive")
-	eq(N({ petOut = false }), "call")
+	eq(N({ petOut = true, petDead = true, canRevive = true }), "revive")
+	eq(N({ petOut = false, canCall = true }), "call")
+	eq(N({ petOut = true, petDead = true }), nil) -- no Revive Pet yet
+	eq(N({ petOut = false }), nil) -- no Call Pet yet (below level 10)
 	eq(N({ petOut = true, happiness = 2, food = {} }), "feed")
 	eq(N({ petOut = true, happiness = 1 }), "hungry")
 	eq(N({ petOut = true, happiness = 3 }), nil)

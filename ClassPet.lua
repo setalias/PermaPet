@@ -562,12 +562,13 @@ end
 
 -- What the Hunter icon is about (pure): "revive" (the pet is dead), "call" (no pet out), "feed"
 -- (out and not happy, with food), "hungry" (not happy, no food), or nil (all is well, or it is
--- eating right now). s = { petOut, petDead, happiness, food, eating }.
+-- eating right now). "revive" and "call" only once you know Revive Pet and Call Pet (a Hunter
+-- below level 10 has no pet yet). s = { petOut, petDead, happiness, food, eating, canCall, canRevive }.
 function ClassPet.HunterNeed(s)
 	if s.petDead then
-		return "revive"
+		return s.canRevive and "revive" or nil
 	elseif not s.petOut then
-		return "call"
+		return s.canCall and "call" or nil
 	elseif s.happiness and s.happiness < HAPPY and not s.eating then
 		return s.food and "feed" or "hungry"
 	end
@@ -780,7 +781,8 @@ local function ReadHunterPet()
 	end
 	hunterState = ClassPet.HunterNeed({ petOut = petOut, petDead = petOut and Try(UnitIsDead, "pet") == true,
 		happiness = happiness, food = ClassPet.food,
-		eating = petOut and happiness and happiness < HAPPY and ClassPet.PetEating() })
+		eating = petOut and happiness and happiness < HAPPY and ClassPet.PetEating(),
+		canCall = Known("call") ~= nil, canRevive = Known("revive") ~= nil })
 	if (hunterState == "feed" or hunterState == "hungry") and ns.char.hunter.feed == false then
 		hunterState = nil
 	end

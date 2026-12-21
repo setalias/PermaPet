@@ -4,6 +4,7 @@
 
 ### Fixed
 - Hunter: while your pet is eating, the icon hides and the keybind no longer feeds it a second time.
+- Hunter: no pet icon before you learn Call Pet (below level 10).
 
 ## 1.3.1
 
