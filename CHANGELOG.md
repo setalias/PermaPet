@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.2
 
 ### Fixed
 - Hunter: while your pet is eating, the icon hides and the keybind no longer feeds it a second time.
