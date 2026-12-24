@@ -72,8 +72,9 @@
 -- Two looks. The menus come as "Night violet" (the default, all of the above) or as "WoW Forever":
 -- the game's own art, with a metal frame, brown panels, red buttons, a title bar with the red X,
 -- a card with the addon's icon over the page, and the other addons as icon tabs down the window's
--- right edge. The kit adds the choice itself, in a small "Menu" section at the end of the window's
--- own first page (opts.lookPage = "key" puts it on another page, lookPage = false leaves it out).
+-- right edge. The kit adds the choice itself: a "Menu look" button in the footer of every page, and a
+-- small "Menu" section at the end of the window's own first page (opts.lookPage = "key" puts the
+-- section on another page, lookPage = false leaves both out).
 -- Kit.SetLook(id) in Kit.lua keeps the choice; here Kit.ApplyLook repaints. The colors in
 -- Kit.COLORS (and in a window's own palette) change in place. A settings window is taken down and
 -- built again, on the same page and spot; everything else made with Kit.Tex, Kit.Text,
@@ -3597,6 +3598,30 @@ function Window:CreateTabs()
 	win:SetClampRectInsets(-METAL_OUT, METAL_OUT + wide, METAL_OUT, -METAL_OUT)
 end
 
+-- "Menu look" in the footer, left of the button `before`: on every page, so nobody has to go looking
+-- for the choice. A click changes to the other look at once. Returns the button.
+function Window:CreateLookButton(footer, before)
+	local L = Kit.L
+	local b = TextLink(footer, L["Menu look"], function()
+		GameTooltip:Hide()
+		PickLook((Kit.lookPick or Kit.Look()) == "forever" and "night" or "forever")
+	end)
+	local bar = Bar(footer)
+	bar:SetPoint("RIGHT", before, "LEFT", -6, 0)
+	b:SetPoint("RIGHT", bar, "LEFT", -6, 0)
+	b:HookScript("OnEnter", function()
+		GameTooltip:SetOwner(b, "ANCHOR_TOP")
+		GameTooltip:AddLine(Kit.Look() == "forever" and L["Night violet"] or "WoW Forever")
+		GameTooltip:AddLine(L["Changes the menus of all these addons at once."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	b:HookScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	self.lookButton = b
+	return b
+end
+
 -- The footer: the window's own buttons, then Close on the right.
 function Window:CreateFooter()
 	local win = self.frame
@@ -3619,6 +3644,9 @@ function Window:CreateFooter()
 		b:SetPoint("RIGHT", bar, "LEFT", -6, 0)
 		win.footerButtons[i] = b
 		last = b
+	end
+	if self.lookPage ~= false then
+		last = self:CreateLookButton(footer, last)
 	end
 	self:CreateReset(footer, last)
 	return footer
@@ -4271,7 +4299,7 @@ function Window:TakeDown()
 	wipe(self.powerButtons)
 	for _, field in ipairs({ "navItems", "navScroll", "navContent", "outline", "outlineUsed", "results", "hits",
 		"searchBox", "EmptySearch", "PaintNavMore", "FitHead", "PaintCard", "resetButton", "resetSaid", "undo",
-		"suiteButtons", "suiteHere" }) do
+		"suiteButtons", "suiteHere", "lookButton" }) do
 		self[field] = nil
 	end
 	self.searching = false

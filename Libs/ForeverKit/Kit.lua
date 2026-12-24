@@ -6,7 +6,7 @@
 -- which look the menus wear (Kit.Look, Kit.SetLook; the drawing itself is in Settings.lua).
 -- Nothing here reads the game at file scope.
 
-local MAJOR, MINOR = "ForeverKit-1", 49 -- raise on every kit change, so the newest copy wins
+local MAJOR, MINOR = "ForeverKit-1", 50 -- raise on every kit change, so the newest copy wins
 
 local ADDON, ns = ...
 local Kit = LibStub:NewLibrary(MAJOR, MINOR)
