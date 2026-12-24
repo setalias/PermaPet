@@ -128,7 +128,7 @@ local FOREVER = {
 	bg = { 0.095, 0.072, 0.050, 0.97 },
 	panel = { 0.165, 0.128, 0.090, 1 },
 	box = { 0.030, 0.026, 0.022, 1 },
-	row = { 1, 0.86, 0.62, 0.045 },
+	row = { 1, 0.86, 0.62, 0.09 },
 	line = { 1, 0.86, 0.62, 0.10 },
 	border = { 0.56, 0.42, 0.22, 1 },
 	gold = { 1, 0.82, 0, 1 },
@@ -253,17 +253,17 @@ local function Retint(t, color, palette, part)
 	end
 end
 
--- A lighter strip (the palette's row color) in the WoW Forever look: its light comes up over a few
--- pixels on every side, so it has no hard edge against the worn brown under it. Drawn as thin
+-- A lighter strip (the palette's row color) in the WoW Forever look: its light comes up over four
+-- or five pixels on every side: a clear box still, without a hard line around it. Drawn as thin
 -- layers, each a step further in than the last, that add up to the strip's color in the middle.
 -- They follow t, the strip's own texture, which is clear meanwhile.
-local SOFT_LAYERS = 6
+local SOFT_LAYERS = 4
 local function Soften(parent, t, color, layer)
 	local layers = {}
 	-- Puts every layer in its place: wide steps on a tall strip, narrow ones on a list row.
 	local function Place()
 		local h = parent:GetHeight()
-		local step = type(h) == "number" and math.min(4, math.max(1, h / 16)) or 2
+		local step = type(h) == "number" and math.min(1.5, math.max(1, h / 28)) or 1
 		for i, piece in ipairs(layers) do
 			piece:SetPoint("TOPLEFT", t, (i - 1) * step, -(i - 1) * step)
 			piece:SetPoint("BOTTOMRIGHT", t, -(i - 1) * step, (i - 1) * step)
