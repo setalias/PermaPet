@@ -253,9 +253,50 @@ local function Retint(t, color, palette, part)
 	end
 end
 
--- A flat color texture.
+-- A lighter strip (the palette's row color) in the WoW Forever look: its light comes up over a few
+-- pixels on every side, so it has no hard edge against the worn brown under it. Drawn as thin
+-- layers, each a step further in than the last, that add up to the strip's color in the middle.
+-- They follow t, the strip's own texture, which is clear meanwhile.
+local SOFT_LAYERS = 6
+local function Soften(parent, t, color, layer)
+	local layers = {}
+	-- Puts every layer in its place: wide steps on a tall strip, narrow ones on a list row.
+	local function Place()
+		local h = parent:GetHeight()
+		local step = type(h) == "number" and math.min(4, math.max(1, h / 16)) or 2
+		for i, piece in ipairs(layers) do
+			piece:SetPoint("TOPLEFT", t, (i - 1) * step, -(i - 1) * step)
+			piece:SetPoint("BOTTOMRIGHT", t, -(i - 1) * step, (i - 1) * step)
+		end
+	end
+	-- Colors the layers in the WoW Forever look; the other look has the flat strip.
+	local function Paint()
+		local soft = Forever()
+		if soft and not layers[1] then
+			for i = 1, SOFT_LAYERS do
+				layers[i] = parent:CreateTexture(nil, layer or "BACKGROUND")
+			end
+			Place()
+			parent:HookScript("OnSizeChanged", Place)
+		end
+		for _, piece in ipairs(layers) do
+			piece:SetColorTexture(color[1], color[2], color[3], (color[4] or 1) / SOFT_LAYERS)
+			piece:SetShown(soft)
+		end
+		t:SetColorTexture(color[1], color[2], color[3], soft and 0 or color[4] or 1)
+	end
+	Paint()
+	Kit.OnLook(t, Paint)
+end
+
+-- A flat color texture. In the palette's own row color it is a strip with soft edges (Soften); to
+-- show and hide one of those, use Light.
 local function Tex(parent, color, layer)
 	local t = parent:CreateTexture(nil, layer or "BACKGROUND")
+	if color == theme.row or color == BASE.row then
+		Soften(parent, t, color, layer)
+		return t
+	end
 	t:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
 	Kit.OnLook(t, Retint, color, theme)
 	return t
@@ -310,7 +351,7 @@ local GROOVE = { -- a slider's track
 local BUTTON = "Interface\\Buttons\\UI-Panel-Button-" -- Up, Down, Disabled, Highlight
 
 -- A frame behind f's own pieces, as large as f and out to `out` pixels around it, that wears one
--- of the borders above. fill and edge are its colors.
+-- of the borders above, or none. fill and edge are its colors.
 local function Backdrop(f, info, fill, edge, out)
 	local b = CreateFrame("Frame", nil, f, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
 	b:SetPoint("TOPLEFT", -(out or 0), out or 0)
@@ -321,7 +362,7 @@ local function Backdrop(f, info, fill, edge, out)
 	else
 		b:SetFrameLevel(f:GetFrameLevel() or 1)
 	end
-	if b.SetBackdrop then
+	if info and b.SetBackdrop then
 		b:SetBackdrop(info)
 		if fill then
 			b:SetBackdropColor(fill[1], fill[2], fill[3], fill[4] or 1)
@@ -331,6 +372,14 @@ local function Backdrop(f, info, fill, edge, out)
 		end
 	end
 	return b
+end
+
+-- The light on row b while the mouse is over it: hidden until its Show.
+local function Light(b)
+	local f = Backdrop(b)
+	Tex(f, theme.row):SetAllPoints()
+	f:Hide()
+	return f
 end
 
 -- A worn, uneven surface over f's fill, so a large brown area does not look like plain paint: the
@@ -1322,9 +1371,7 @@ function Page:Row(label, note, make, enabled)
 	local C = theme
 	local r = CreateFrame("Frame", nil, self.content)
 	r:SetHeight(ROW_H)
-	local hover = Tex(r, C.row)
-	hover:SetAllPoints()
-	hover:Hide()
+	local hover = Light(r)
 	r:EnableMouse(true)
 	r:SetScript("OnEnter", function()
 		hover:Show()
@@ -3036,9 +3083,7 @@ function Window:ResultRow(i)
 	end
 	local b = CreateFrame("Button", nil, view.content)
 	b:SetHeight(36)
-	local hover = Tex(b, C.row)
-	hover:SetAllPoints()
-	hover:Hide()
+	local hover = Light(b)
 	-- The section's name sits in the right 130 pixels; the texts stop before it.
 	local where = Text(b, F.note, C.dim)
 	where:SetPoint("RIGHT", -10, 0)
