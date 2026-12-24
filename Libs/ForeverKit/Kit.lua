@@ -2,10 +2,11 @@
 -- Each addon ships its own copy in Libs/ForeverKit. LibStub keeps only the newest copy: an
 -- older or equal copy loaded later skips every file, a newer one replaces the functions.
 --
--- This file: secret-value guards, text helpers, money, events, the log and saved window spots.
+-- This file: secret-value guards, text helpers, money, events, the log, saved window spots and
+-- which look the menus wear (Kit.Look, Kit.SetLook; the drawing itself is in Settings.lua).
 -- Nothing here reads the game at file scope.
 
-local MAJOR, MINOR = "ForeverKit-1", 48 -- raise on every kit change, so the newest copy wins
+local MAJOR, MINOR = "ForeverKit-1", 49 -- raise on every kit change, so the newest copy wins
 
 local ADDON, ns = ...
 local Kit = LibStub:NewLibrary(MAJOR, MINOR)
@@ -214,6 +215,10 @@ Add("deDE", {
 	["Click to turn it on."] = "Klicken zum Einschalten.",
 	["Ctrl+C copies the selected text. Ctrl+A selects all. Escape closes."] =
 		"Strg+C kopiert den markierten Text. Strg+A markiert alles. Esc schließt.",
+	["Menu"] = "Menü",
+	["Menu look"] = "Aussehen der Menüs",
+	["Changes the menus of all these addons at once."] = "Ändert die Menüs all dieser Addons auf einmal.",
+	["Night violet"] = "Nachtviolett",
 })
 Add("frFR", {
 	["Search"] = "Rechercher",
@@ -242,6 +247,10 @@ Add("frFR", {
 	["Click to turn it on."] = "Cliquez pour l'activer.",
 	["Ctrl+C copies the selected text. Ctrl+A selects all. Escape closes."] =
 		"Ctrl+C copie le texte sélectionné. Ctrl+A sélectionne tout. Échap ferme.",
+	["Menu"] = "Menu",
+	["Menu look"] = "Apparence des menus",
+	["Changes the menus of all these addons at once."] = "Change les menus de tous ces addons en même temps.",
+	["Night violet"] = "Violet nocturne",
 })
 Add("esES", {
 	["Search"] = "Buscar",
@@ -270,7 +279,152 @@ Add("esES", {
 	["Click to turn it on."] = "Haz clic para activarlo.",
 	["Ctrl+C copies the selected text. Ctrl+A selects all. Escape closes."] =
 		"Ctrl+C copia el texto seleccionado. Ctrl+A selecciona todo. Esc cierra.",
+	["Menu"] = "Menú",
+	["Menu look"] = "Aspecto de los menús",
+	["Changes the menus of all these addons at once."] = "Cambia los menús de todos estos addons a la vez.",
+	["Night violet"] = "Violeta nocturno",
 })
+
+-- -------------------------------------------------------------------- the look
+--
+-- The menus come in two looks: "night" (Night violet, the default) and "forever" (WoW Forever:
+-- the game's own borders, red buttons and gold). One choice counts for every addon of the family.
+--
+-- Saved variables belong to one addon each, so the choice is written into every addon's saved
+-- settings the kit can reach, as db.menuLook = { look = "forever", at = <time of the choice> }.
+-- Whoever is loaded later reads them all and the newest wins, so an addon that was switched off
+-- meanwhile catches up. Nothing is written until a player makes a choice.
+
+local LOOKS = { night = true, forever = true }
+-- Kept on Kit, so a newer copy of the kit takes over what an older one collected.
+Kit.look = Kit.look or { id = "night", at = 0 } -- the look in use, and when it was chosen
+Kit.lookDbs = Kit.lookDbs or {} -- functions that return an addon's saved settings
+Kit.lookParts = Kit.lookParts or {} -- { object, fn, a, b }: what redraws itself when the look changes
+
+-- The look in use: "night" or "forever".
+function Kit.Look()
+	return Kit.look.id
+end
+
+-- Has fn(object, a, b, part) called after every change of look; part[3] and part[4] are a and b.
+function Kit.OnLook(object, fn, a, b)
+	Kit.lookParts[#Kit.lookParts + 1] = { object, fn, a, b }
+end
+
+-- Names a function that returns an addon's saved settings (nil before login is fine), so the
+-- choice is read from there and kept there.
+function Kit.AddLookDb(fn)
+	if type(fn) ~= "function" then
+		return
+	end
+	for _, known in ipairs(Kit.lookDbs) do
+		if known == fn then
+			return
+		end
+	end
+	Kit.lookDbs[#Kit.lookDbs + 1] = fn
+end
+
+-- Every saved table the choice may live in, each once: those of the settings windows made so far
+-- and those of the registered addons (Kit.RegisterSuite).
+local function LookTables()
+	local out, seen = {}, {}
+	-- Adds what fn returns, when it is a table not seen before. An addon's error stays its own.
+	local function Take(fn)
+		if type(fn) ~= "function" then
+			return
+		end
+		local ok, db = pcall(fn)
+		if ok and type(db) == "table" and not seen[db] then
+			seen[db] = true
+			out[#out + 1] = db
+		end
+	end
+	for _, entry in ipairs(Kit.suite or {}) do
+		if type(entry.db) == "function" then
+			Take(entry.db)
+		elseif type(entry.window) == "function" then
+			local ok, window = pcall(entry.window)
+			if ok and type(window) == "table" then
+				Take(window.db)
+			end
+		end
+	end
+	for _, fn in ipairs(Kit.lookDbs) do
+		Take(fn)
+	end
+	return out
+end
+
+-- The choice saved in db: its look and time, or nil when there is none (or it is damaged).
+local function SavedLook(db)
+	local saved = rawget(db, "menuLook")
+	if type(saved) == "table" and LOOKS[saved.look] and type(saved.at) == "number" then
+		return saved.look, saved.at
+	end
+	return nil
+end
+
+-- Writes the choice in use into every saved table that has none or an older one.
+local function SaveLook(tables)
+	if Kit.look.at <= 0 then
+		return
+	end
+	for _, db in ipairs(tables) do
+		local _, at = SavedLook(db)
+		if not at or at < Kit.look.at then
+			db.menuLook = { look = Kit.look.id, at = Kit.look.at }
+		end
+	end
+end
+
+-- Takes over the newest saved choice and brings every addon's saved settings up to date with it.
+-- Runs at login and whenever a kit window opens.
+function Kit.SyncLook()
+	local tables = LookTables()
+	local was = Kit.look.id
+	for _, db in ipairs(tables) do
+		local id, at = SavedLook(db)
+		if id and at > Kit.look.at then
+			Kit.look.id, Kit.look.at = id, at
+		end
+	end
+	SaveLook(tables)
+	if Kit.look.id ~= was and Kit.ApplyLook then
+		Kit.ApplyLook()
+	end
+end
+
+-- The player picked a look: every open kit window and panel changes at once, and the choice is
+-- saved for all the addons. False for a look that does not exist.
+function Kit.SetLook(id)
+	if not LOOKS[id] then
+		return false
+	end
+	Kit.SyncLook()
+	if id == Kit.look.id then
+		return true
+	end
+	-- Always later than the choice before it, also when the computer's clock was set back.
+	local now = type(_G.time) == "function" and tonumber((_G.time())) or 0
+	Kit.look.id, Kit.look.at = id, math.max(now, Kit.look.at + 1)
+	SaveLook(LookTables())
+	if Kit.ApplyLook then
+		Kit.ApplyLook()
+	end
+	return true
+end
+
+-- The first loading screen comes after every addon's login work: by then all saved settings are
+-- there and every addon of the family has registered.
+Kit.lookFrame = Kit.lookFrame or CreateFrame("Frame")
+Kit.lookFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+Kit.lookFrame:SetScript("OnEvent", function(frame)
+	frame:UnregisterEvent("PLAYER_ENTERING_WORLD")
+	if not Kit.IsBlocked() then
+		Kit.SyncLook()
+	end
+end)
 
 -- -------------------------------------------------------------------- money
 

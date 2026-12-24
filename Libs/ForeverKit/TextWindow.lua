@@ -45,7 +45,12 @@ function TextWindow:Build()
 	box:SetMultiLine(true)
 	box:SetAutoFocus(false)
 	box:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", 12, "")
-	box:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+	-- Gives the text the color of the look in use.
+	local function Ink()
+		box:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+	end
+	Ink()
+	Kit.OnLook(box, Ink) -- the look of the menus changed
 	box:SetWidth(WIDTH - 60)
 	box:SetMaxLetters(0)
 	box:SetScript("OnEscapePressed", function()

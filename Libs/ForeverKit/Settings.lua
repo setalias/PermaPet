@@ -17,6 +17,7 @@
 --     version = "v1.2.3",                 -- optional: shown quietly at the foot of the left column
 --     suite = "MyAddon",                  -- optional: this window's Kit.RegisterSuite key (see below)
 --     search = false,                     -- optional: no search box (it is there by default)
+--     lookPage = "key" or false,          -- optional: where the "Menu look" choice goes (first page)
 --     defaults = DEFAULTS,                -- optional: the saved settings' defaults; adds "Reset page"
 --     onReset = fn(pageKey),              -- optional: settings changed under you (reset or undo): apply them
 --   })
@@ -67,6 +68,16 @@
 --   if Kit.OpenHosted("MyAddon", pageKey) then return end   -- else open my own window
 --   Kit.ToggleHosted("MyAddon")  Kit.HostOf("MyAddon") -> the host's window, or nil
 -- In such a window each heading is a menu item of its own: a click opens it and folds the others.
+--
+-- Two looks. The menus come as "Night violet" (the default, all of the above) or as "WoW Forever":
+-- the game's own art, with a metal frame, brown panels, red buttons, a title bar with the red X,
+-- a card with the addon's icon over the page, and the other addons as icon tabs down the window's
+-- right edge. The kit adds the choice itself, in a small "Menu" section at the end of the window's
+-- own first page (opts.lookPage = "key" puts it on another page, lookPage = false leaves it out).
+-- Kit.SetLook(id) in Kit.lua keeps the choice; here Kit.ApplyLook repaints. The colors in
+-- Kit.COLORS (and in a window's own palette) change in place. A settings window is taken down and
+-- built again, on the same page and spot; everything else made with Kit.Tex, Kit.Text,
+-- Kit.Outline, the buttons and the panels redraws itself where it stands.
 
 local _, ns = ...
 local Kit = ns.ForeverKitLoading
@@ -83,6 +94,10 @@ local SEARCH_H, FOOT_H, OUTLINE_H = 44, 32, 20 -- the search box strip, the nav'
 local SUITE_SIZE, REST = 24, 0.8 -- a switcher button in the nav's foot; how bright it sits until hovered
 local VERSION_ROOM = 70 -- the least width the version keeps beside the icons before it moves to its own line
 local MAX_HITS = 60
+-- The WoW Forever look's own measures: the title bar, the header card over a page, and where the
+-- two brown panels and the footer sit. They leave every page at least the room it has at night.
+local BAR_H, CARD_H, SIDE_X, SIDE_W, BODY_X, EDGE_X = 32, 60, 6, 214, 226, 6
+local TAB_SIZE, TAB_TOP = 50, 42 -- a side tab at its largest; where the first one starts
 local POWER_ICON, POWER_BOX = 14, 30 -- a heading's power button: the icon drawn, and the square that takes the click
 local HEAD_ICON = 16 -- an addon's icon beside its heading, in a window that lists several addons
 -- Font sizes, close to EllesmereUI's scale (ours read too large).
@@ -95,7 +110,7 @@ local F = { title = 18, subtitle = 11, nav = 12, heading = 12, label = 12, note 
 -- The table an older copy of the kit made is kept and refilled: an addon that loaded before this
 -- copy already holds it ("local C = Kit.COLORS"), and its windows change with everyone else's.
 local BASE = type(Kit.COLORS) == "table" and Kit.COLORS or {}
-for name, color in pairs({
+local NIGHT = {
 	bg = { 0.067, 0.055, 0.094, 0.97 },
 	panel = { 0.098, 0.082, 0.137, 1 },
 	box = { 0.04, 0.03, 0.06, 1 },
@@ -106,10 +121,106 @@ for name, color in pairs({
 	accent = { 0.36, 0.62, 0.30, 1 },
 	text = { 0.92, 0.90, 0.95, 1 },
 	dim = { 0.60, 0.57, 0.66, 1 },
-}) do
-	BASE[name] = color
+}
+-- The same names in the WoW Forever look: the game's gold and white on warm dark brown.
+local FOREVER = {
+	bg = { 0.095, 0.072, 0.050, 0.97 },
+	panel = { 0.165, 0.128, 0.090, 1 },
+	box = { 0.030, 0.026, 0.022, 1 },
+	row = { 1, 0.86, 0.62, 0.045 },
+	line = { 1, 0.86, 0.62, 0.10 },
+	border = { 0.56, 0.42, 0.22, 1 },
+	gold = { 1, 0.82, 0, 1 },
+	accent = { 0.38, 0.64, 0.28, 1 },
+	text = { 0.97, 0.95, 0.91, 1 },
+	dim = { 0.66, 0.61, 0.54, 1 },
+}
+for name, color in pairs(NIGHT) do
+	BASE[name] = { color[1], color[2], color[3], color[4] }
 end
 Kit.COLORS = BASE
+-- Every palette in use and the colors it has in the night look: [palette] = { [name] = color }.
+-- The kit's own, and those a window brought (opts.colors).
+Kit.palettes = Kit.palettes or setmetatable({}, { __mode = "k" })
+Kit.palettes[BASE] = NIGHT
+
+-- True while the WoW Forever look is on.
+local function Forever()
+	return Kit.Look() == "forever"
+end
+
+-- A copy of palette's named colors.
+local function Snapshot(palette)
+	local out = {}
+	for name in pairs(NIGHT) do
+		local c = rawget(palette, name)
+		if type(c) == "table" then
+			out[name] = { c[1], c[2], c[3], c[4] }
+		end
+	end
+	return out
+end
+
+-- Gives palette the colors of the look in use. Its color tables are refilled, not replaced: the
+-- addons and every control hold on to them. Colors the kit has no name for are left alone.
+local function FillPalette(palette)
+	for name, night in pairs(Kit.palettes[palette] or {}) do
+		local from, to = Forever() and FOREVER[name] or night, rawget(palette, name)
+		if from and type(to) == "table" then
+			to[1], to[2], to[3], to[4] = from[1], from[2], from[3], from[4]
+		end
+	end
+end
+
+-- Takes in the palette a window brought, once, and paints it in the look in use.
+local function AdoptPalette(palette)
+	if palette ~= BASE and not Kit.palettes[palette] then
+		Kit.palettes[palette] = Snapshot(palette)
+		FillPalette(palette)
+	end
+end
+FillPalette(BASE)
+
+-- While the look changes: every palette as it was before, [palette] = Snapshot.
+Kit.lookBefore = {}
+
+-- The color that takes color's place after a change of look, or nil when color belongs to no
+-- palette (an addon's own red stays red). A palette's own table is up to date already; a copy
+-- of one of its colors, perhaps with another opacity, gets the new color and keeps its opacity.
+-- palette: where to look first.
+local function NewColor(color, palette)
+	for p in pairs(Kit.palettes) do
+		for name in pairs(NIGHT) do
+			if rawget(p, name) == color then
+				return color
+			end
+		end
+	end
+	-- Looks color up in one palette's earlier colors.
+	local function In(p)
+		for name, old in pairs(Kit.lookBefore[p] or {}) do
+			if math.abs(old[1] - color[1]) < 0.004 and math.abs(old[2] - color[2]) < 0.004
+				and math.abs(old[3] - color[3]) < 0.004
+				-- Plain white is only a palette color at that color's own faint opacity.
+				and ((name ~= "row" and name ~= "line") or math.abs((old[4] or 1) - (color[4] or 1)) < 0.004) then
+				local c = p[name]
+				return { c[1], c[2], c[3], color[4] or 1 }
+			end
+		end
+		return nil
+	end
+	local found = palette and In(palette)
+	if found then
+		return found
+	end
+	for p in pairs(Kit.lookBefore) do
+		found = In(p)
+		if found then
+			return found
+		end
+	end
+	return nil
+end
 
 -- The palette in use. A window may bring its own (opts.colors); it is the theme while that
 -- window is built, shown or refreshed. Every function below reads its colors once, on entry
@@ -132,13 +243,161 @@ Kit.Themed = Themed
 
 -- ----------------------------------------------------------------- drawing helpers
 
+-- After a change of look: a flat texture made with a palette color gets the new one.
+local function Retint(t, color, palette, part)
+	local c = NewColor(color, palette)
+	if c then
+		part[3] = c -- what the next change starts from
+		t:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+	end
+end
+
 -- A flat color texture.
 local function Tex(parent, color, layer)
 	local t = parent:CreateTexture(nil, layer or "BACKGROUND")
 	t:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
+	Kit.OnLook(t, Retint, color, theme)
 	return t
 end
 Kit.Tex = Tex
+
+-- Shows or hides a list of textures.
+local function ShowAll(list, on)
+	for _, t in ipairs(list) do
+		t:SetShown(on)
+	end
+end
+
+-- Draws object in the look in use, and again whenever the look changes. night() and forever()
+-- each make their drawing the first time it is needed and return Show(on), which shows or hides
+-- it. The drawing that is not in use stays hidden.
+local function Dress(object, night, forever)
+	local made, shown = {}, nil
+	-- Places the pieces for the look in use.
+	local function Put()
+		local id = Kit.Look()
+		if shown then
+			shown(false)
+		end
+		made[id] = made[id] or (id == "forever" and forever or night)()
+		shown = made[id]
+		shown(true)
+	end
+	Put()
+	Kit.OnLook(object, Put)
+end
+
+-- ----------------------------------------------------------------- the game's art
+
+-- The WoW Forever look draws with the game's own files. All of these, and the atlases named
+-- further down, are used by the game's own windows on Forever (Blizzard_SharedXML).
+local TOOLTIP_EDGE = "Interface\\Tooltips\\UI-Tooltip-Border"
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local BOX = { -- a panel or text box: a fill with a thin rounded edge
+	bgFile = WHITE, edgeFile = TOOLTIP_EDGE, tile = true, tileEdge = true, tileSize = 8, edgeSize = 12,
+	insets = { left = 2, right = 2, top = 2, bottom = 2 },
+}
+local EDGE = { edgeFile = TOOLTIP_EDGE, tileEdge = true, edgeSize = 10 } -- only the edge
+local METAL = { edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tileEdge = true, edgeSize = 24 }
+local METAL_OUT = 9 -- how far the metal frame reaches out, so that its inner side meets the window's edge
+local CARD, BAR = { 0.228, 0.180, 0.122, 1 }, { 0.138, 0.100, 0.056, 1 } -- a raised card; the title bar
+local GROOVE = { -- a slider's track
+	bgFile = "Interface\\Buttons\\UI-SliderBar-Background",
+	edgeFile = "Interface\\Buttons\\UI-SliderBar-Border",
+	tile = true, tileEdge = true, tileSize = 8, edgeSize = 8, insets = { left = 3, right = 3, top = 6, bottom = 6 },
+}
+local BUTTON = "Interface\\Buttons\\UI-Panel-Button-" -- Up, Down, Disabled, Highlight
+
+-- A frame behind f's own pieces, as large as f and out to `out` pixels around it, that wears one
+-- of the borders above. fill and edge are its colors.
+local function Backdrop(f, info, fill, edge, out)
+	local b = CreateFrame("Frame", nil, f, _G.BackdropTemplateMixin and "BackdropTemplate" or nil)
+	b:SetPoint("TOPLEFT", -(out or 0), out or 0)
+	b:SetPoint("BOTTOMRIGHT", out or 0, -(out or 0))
+	-- On f's own level, like the borders of the game's panels: f's texts and icons stay on top.
+	if b.SetUsingParentLevel then
+		b:SetUsingParentLevel(true)
+	else
+		b:SetFrameLevel(f:GetFrameLevel() or 1)
+	end
+	if b.SetBackdrop then
+		b:SetBackdrop(info)
+		if fill then
+			b:SetBackdropColor(fill[1], fill[2], fill[3], fill[4] or 1)
+		end
+		if edge then
+			b:SetBackdropBorderColor(edge[1], edge[2], edge[3], edge[4] or 1)
+		end
+	end
+	return b
+end
+
+-- Puts an atlas on a texture. False when the client does not have it.
+local function Atlas(t, name)
+	local A = _G.C_Texture
+	if type(A) ~= "table" or type(A.GetAtlasInfo) ~= "function" or not A.GetAtlasInfo(name) then
+		return false
+	end
+	t:SetAtlas(name)
+	return true
+end
+
+-- The game's red button on b: three pieces of one picture, as its own button template cuts it.
+-- Grey while b is off, pressed in while it is held. repaint(kind) hears "Up", "Down" or
+-- "Disabled". Returns Show(on).
+local function RedButton(b, repaint)
+	local pieces = {}
+	for i, cut in ipairs({ { 0, 0.09375 }, { 0.09375, 0.53125 }, { 0.53125, 0.625 } }) do
+		local t = b:CreateTexture(nil, "BACKGROUND")
+		t:SetTexCoord(cut[1], cut[2], 0, 0.6875)
+		t:SetWidth(12)
+		pieces[i] = t
+	end
+	pieces[1]:SetPoint("TOPLEFT")
+	pieces[1]:SetPoint("BOTTOMLEFT")
+	pieces[3]:SetPoint("TOPRIGHT")
+	pieces[3]:SetPoint("BOTTOMRIGHT")
+	pieces[2]:SetPoint("TOPLEFT", pieces[1], "TOPRIGHT")
+	pieces[2]:SetPoint("BOTTOMRIGHT", pieces[3], "BOTTOMLEFT")
+	local glow = b:CreateTexture(nil, "HIGHLIGHT")
+	glow:SetTexture(BUTTON .. "Highlight")
+	glow:SetTexCoord(0, 0.625, 0, 0.6875)
+	glow:SetBlendMode("ADD")
+	glow:SetAllPoints()
+	pieces[4] = glow
+	local on = false
+	-- Paints the three pieces as kind.
+	local function Paint(kind)
+		if not on then
+			return
+		end
+		for i = 1, 3 do
+			pieces[i]:SetTexture(BUTTON .. kind)
+		end
+		if repaint then
+			repaint(kind)
+		end
+	end
+	-- The button at rest: red, or grey while it is off.
+	local function Rest()
+		Paint(b:IsEnabled() and "Up" or "Disabled")
+	end
+	b:HookScript("OnMouseDown", function()
+		if b:IsEnabled() then
+			Paint("Down")
+		end
+	end)
+	for _, script in ipairs({ "OnMouseUp", "OnShow", "OnEnable", "OnDisable" }) do
+		b:HookScript(script, Rest)
+	end
+	return function(show)
+		on = show
+		ShowAll(pieces, show)
+		if show then
+			Rest()
+		end
+	end
+end
 
 -- A texture that fades from color on the left to clear on the right along a soft curve.
 local function Fade(parent, color, layer)
@@ -164,8 +423,8 @@ local function Gradient(parent, dir, from, to, layer, sub)
 end
 Kit.Gradient = Gradient
 
--- A 1px outline drawn with four textures. Returns a function that recolors it.
-local function Outline(f, color)
+-- A 1px outline drawn with four textures. Returns a function that recolors it, and the textures.
+local function ThinOutline(f, color)
 	local edges = {}
 	for i = 1, 4 do
 		edges[i] = Tex(f, color, "BORDER")
@@ -186,9 +445,82 @@ local function Outline(f, color)
 		for _, e in ipairs(edges) do
 			e:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
 		end
+	end, { edges[1], edges[2], edges[3], edges[4] } -- the caller may add its own pieces to this list
+end
+
+-- An outline: 1px in the night look, the game's thin rounded edge in the WoW Forever look.
+-- Returns a function that recolors it.
+local function Outline(f, color)
+	local C = theme
+	local last = color -- the color it has now
+	local thin, edge
+	-- Draws it in color c.
+	local function Paint(c)
+		last = c
+		if Forever() then
+			if edge.SetBackdropBorderColor then
+				edge:SetBackdropBorderColor(c[1], c[2], c[3], c[4] or 1)
+			end
+		else
+			thin(c)
+		end
 	end
+	local first = true
+	Dress(f, function()
+		local paint, edges = ThinOutline(f, color)
+		thin = paint
+		return function(on)
+			ShowAll(edges, on)
+			if on and not first then
+				Paint(NewColor(last, C) or last)
+			end
+			first = false
+		end
+	end, function()
+		edge = Backdrop(f, EDGE, nil, color)
+		return function(on)
+			edge:SetShown(on)
+			if on and not first then
+				Paint(NewColor(last, C) or last)
+			end
+			first = false
+		end
+	end)
+	return Paint
 end
 Kit.Outline = Outline
+
+-- The box a text field or color swatch sits in: dark, with an outline in color (the border color
+-- unless given). Returns a function that recolors the outline.
+local function Well(f, C, color)
+	if Forever() then
+		local b = Backdrop(f, BOX, C.box, color or C.border)
+		return function(c)
+			if b.SetBackdropBorderColor then
+				b:SetBackdropBorderColor(c[1], c[2], c[3], c[4] or 1)
+			end
+		end
+	end
+	Tex(f, C.box):SetAllPoints()
+	return Outline(f, color or C.border)
+end
+
+-- The soft black shadow under the game's own texts, for the WoW Forever look.
+local function Shadow(fs, on)
+	fs:SetShadowOffset(on and 1 or 0, on and -1 or 0)
+	fs:SetShadowColor(0, 0, 0, on and 1 or 0)
+end
+
+-- After a change of look: a text in a palette color gets the new one, whichever it wears now.
+local function Rewrite(fs, color, palette)
+	local r, g, b, a = fs:GetTextColor()
+	local now = type(r) == "number" and type(g) == "number" and type(b) == "number" and { r, g, b, a or 1 } or color
+	local c = NewColor(now, palette)
+	if c then
+		fs:SetTextColor(c[1], c[2], c[3], c[4] or 1)
+	end
+	Shadow(fs, Forever())
+end
 
 -- A left-aligned font string in the game's standard font.
 local function Text(parent, size, color)
@@ -196,6 +528,10 @@ local function Text(parent, size, color)
 	fs:SetFont(_G.STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF", size, "")
 	fs:SetTextColor(color[1], color[2], color[3], color[4] or 1)
 	fs:SetJustifyH("LEFT")
+	if Forever() then
+		Shadow(fs, true)
+	end
+	Kit.OnLook(fs, Rewrite, color, theme)
 	return fs
 end
 Kit.Text = Text
@@ -277,42 +613,109 @@ end
 
 -- ----------------------------------------------------------------- controls
 
--- A flat button with a thin border that turns gold on hover.
-local function FlatButton(parent, label, width, onClick)
+-- Footers whose words are red buttons in the WoW Forever look: [frame] = true.
+Kit.footers = Kit.footers or setmetatable({}, { __mode = "k" })
+
+-- A button with a centered label (b.label). In the night look flat with a thin border that turns
+-- gold on hover; in the WoW Forever look the game's red button, or what forever(b) draws (it
+-- returns Show(on)). b.keepLabel = true leaves the label's color alone.
+local function NewButton(parent, label, width, onClick, forever)
 	local C = theme
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(width, 26)
-	Tex(b, C.panel):SetAllPoints()
-	Gradient(b, "VERTICAL", { 0, 0, 0, 0.35 }, { 1, 1, 1, 0.04 }, "BACKGROUND", 1):SetAllPoints()
-	local paint = Outline(b, C.border)
-	b.label = Text(b, F.button, C.text)
+	local paint -- colors the thin border (night)
+	Dress(b, function()
+		local fill = Tex(b, C.panel)
+		fill:SetAllPoints()
+		local shade = Gradient(b, "VERTICAL", { 0, 0, 0, 0.35 }, { 1, 1, 1, 0.04 }, "BACKGROUND", 1)
+		shade:SetAllPoints()
+		local edges
+		paint, edges = ThinOutline(b, C.border)
+		edges[5], edges[6] = fill, shade
+		return function(on)
+			ShowAll(edges, on)
+			if on and b.label then
+				paint(C.border)
+			end
+		end
+	end, function()
+		if forever then
+			return forever(b)
+		end
+		return RedButton(b, function(kind)
+			if b.label and not b.keepLabel then
+				local c = kind == "Disabled" and C.dim or C.gold
+				b.label:SetTextColor(c[1], c[2], c[3], 1)
+			end
+		end)
+	end)
+	b.label = Text(b, F.button, Forever() and C.gold or C.text)
 	b.label:SetPoint("CENTER")
 	b.label:SetText(label)
-	b:SetScript("OnEnter", function()
-		paint(C.gold)
-		if not b.keepLabel then
-			b.label:SetTextColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	-- Colors the label at rest or under the mouse. Gold on hover at night; on a red button the
+	-- label is gold and turns white, like the game's.
+	local function Label(hot)
+		if b.keepLabel then
+			return
 		end
+		local c = hot ~= Forever() and C.gold or C.text
+		if Forever() and not b:IsEnabled() then
+			c = C.dim
+		end
+		b.label:SetTextColor(c[1], c[2], c[3], 1)
+	end
+	Kit.OnLook(b, function()
+		Label(false)
+	end)
+	b:SetScript("OnEnter", function()
+		if not Forever() then
+			paint(C.gold)
+		end
+		Label(true)
 	end)
 	b:SetScript("OnLeave", function()
-		paint(C.border)
-		if not b.keepLabel then
-			b.label:SetTextColor(C.text[1], C.text[2], C.text[3], 1)
+		if not Forever() then
+			paint(C.border)
 		end
+		Label(false)
 	end)
 	b:SetScript("OnClick", onClick)
 	return b
 end
+
+-- A flat button with a thin border that turns gold on hover (red and gold in the WoW Forever look).
+local function FlatButton(parent, label, width, onClick)
+	return NewButton(parent, label, width, onClick)
+end
 Kit.FlatButton = FlatButton
 
--- The one button a footer may hold, for its main action: a flat button tinted gold.
+-- The one button a footer may hold, for its main action: a flat button tinted gold. In the WoW
+-- Forever look a red button that is lit up.
 local function PrimaryButton(parent, label, width, onClick)
 	local C = theme
 	local b = FlatButton(parent, label, width, onClick)
-	local fill = b:CreateTexture(nil, "BACKGROUND", nil, 1)
-	fill:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.14)
-	fill:SetAllPoints()
+	Dress(b, function()
+		local fill = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+		fill:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 0.14)
+		fill:SetAllPoints()
+		return function(on)
+			fill:SetShown(on)
+		end
+	end, function()
+		local lit = b:CreateTexture(nil, "BORDER")
+		lit:SetTexture(BUTTON .. "Highlight")
+		lit:SetTexCoord(0, 0.625, 0, 0.6875)
+		lit:SetBlendMode("ADD")
+		lit:SetAlpha(0.6)
+		lit:SetAllPoints()
+		return function(on)
+			lit:SetShown(on)
+		end
+	end)
 	b.label:SetTextColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	Kit.OnLook(b, function()
+		b.label:SetTextColor(C.gold[1], C.gold[2], C.gold[3], 1)
+	end)
 	b.keepLabel = true -- gold already
 	return b
 end
@@ -320,29 +723,62 @@ Kit.PrimaryButton = PrimaryButton
 
 -- Clickable words, for everything in a footer but the main action: dim, gold under the mouse,
 -- sized to the text (also after label:SetText). b:SetRest(color) changes the resting color.
+-- In a kit footer in the WoW Forever look they are small red buttons.
 local function TextLink(parent, label, onClick)
 	local C = theme
 	local b = CreateFrame("Button", nil, parent)
 	b.label = Text(b, F.button, C.dim)
 	b.label:SetPoint("CENTER")
+	local rest = C.dim
+	-- True while it is drawn as a red button.
+	local function Red()
+		return Kit.footers[parent] == true and Forever()
+	end
 	local setText = b.label.SetText
+	-- Makes the button as wide as its text.
+	local function Fit()
+		b:SetSize(math.ceil(b.label:GetStringWidth() or 0) + (Red() and 26 or 8), 22)
+	end
 	b.label.SetText = function(fs, text)
 		setText(fs, text)
-		b:SetSize(math.ceil(fs:GetStringWidth() or 0) + 8, 22)
+		Fit()
 	end
 	b.label:SetText(label)
-	local rest = C.dim
+	-- Colors the words at rest or under the mouse.
+	local function Label(hot)
+		local c = hot and C.gold or rest
+		if Red() then
+			c = not b:IsEnabled() and C.dim or (hot and C.text or C.gold)
+		end
+		b.label:SetTextColor(c[1], c[2], c[3], 1)
+	end
 	function b.SetRest(_, color)
 		rest = color
-		b.label:SetTextColor(rest[1], rest[2], rest[3], 1)
+		Label(false)
 	end
 	b:SetScript("OnEnter", function()
-		b.label:SetTextColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		Label(true)
 	end)
 	b:SetScript("OnLeave", function()
-		b.label:SetTextColor(rest[1], rest[2], rest[3], 1)
+		Label(false)
 	end)
 	b:SetScript("OnClick", onClick)
+	if Kit.footers[parent] then
+		Dress(b, function()
+			return function() end
+		end, function()
+			return RedButton(b, function(kind)
+				if kind ~= "Down" then
+					Label(false)
+				end
+			end)
+		end)
+		Label(false)
+		Kit.OnLook(b, function()
+			Label(false)
+			Fit()
+		end)
+	end
 	return b
 end
 Kit.TextLink = TextLink
@@ -351,6 +787,16 @@ Kit.TextLink = TextLink
 local function Bar(parent)
 	local t = Tex(parent, theme.border, "ARTWORK")
 	t:SetSize(1, 12)
+	-- Between two red buttons there is no bar, only its room.
+	if Kit.footers[parent] then
+		local function Quiet()
+			t:SetAlpha(Forever() and 0 or 1)
+		end
+		if Forever() then
+			Quiet()
+		end
+		Kit.OnLook(t, Quiet)
+	end
 	return t
 end
 Kit.Bar = Bar
@@ -361,27 +807,68 @@ local function Checkbox(parent, get, set, enabled)
 	local C = theme
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(18, 18)
-	Tex(b, C.box):SetAllPoints()
-	local fill = Tex(b, { C.gold[1], C.gold[2], C.gold[3], 0.12 }, "ARTWORK")
-	fill:SetPoint("TOPLEFT", 1, -1)
-	fill:SetPoint("BOTTOMRIGHT", -1, 1)
-	local mark = b:CreateTexture(nil, "OVERLAY")
-	mark:SetTexture(Kit.MEDIA .. "check")
-	mark:SetPoint("TOPLEFT", 1, -1)
-	mark:SetPoint("BOTTOMRIGHT", -1, 1)
-	mark:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
-	local paint = Outline(b, C.border)
-	local edge = { C.gold[1] * 0.75, C.gold[2] * 0.75, C.gold[3] * 0.75, 1 } -- the box's edge while on
 	local over = false
+	local art -- paints the drawing in use: art(on, active)
+	Dress(b, function()
+		local back = Tex(b, C.box)
+		back:SetAllPoints()
+		local fill = Tex(b, { C.gold[1], C.gold[2], C.gold[3], 0.12 }, "ARTWORK")
+		fill:SetPoint("TOPLEFT", 1, -1)
+		fill:SetPoint("BOTTOMRIGHT", -1, 1)
+		local mark = b:CreateTexture(nil, "OVERLAY")
+		mark:SetTexture(Kit.MEDIA .. "check")
+		mark:SetPoint("TOPLEFT", 1, -1)
+		mark:SetPoint("BOTTOMRIGHT", -1, 1)
+		mark:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+		local paint, edges = ThinOutline(b, C.border)
+		edges[5] = back
+		-- A gold edge, a faint gold fill and the check while on.
+		local function Paint(on)
+			fill:SetShown(on)
+			mark:SetShown(on)
+			paint(over and C.gold or (on and { C.gold[1] * 0.75, C.gold[2] * 0.75, C.gold[3] * 0.75, 1 } or C.border))
+		end
+		return function(shown)
+			ShowAll(edges, shown)
+			if shown then
+				art = Paint
+				mark:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+			else
+				fill:Hide()
+				mark:Hide()
+			end
+		end
+	end, function()
+		-- The game's checkbox. Its picture has an empty margin, so it is drawn larger than b.
+		local pieces = {}
+		for i, piece in ipairs({ { "Up", "ARTWORK" }, { "Highlight", "HIGHLIGHT" }, { "Check", "OVERLAY" } }) do
+			local t = b:CreateTexture(nil, piece[2])
+			t:SetTexture("Interface\\Buttons\\UI-CheckBox-" .. piece[1])
+			t:SetSize(26, 26)
+			t:SetPoint("CENTER")
+			pieces[i] = t
+		end
+		pieces[2]:SetBlendMode("ADD")
+		-- The check while on, grey while the setting cannot be changed.
+		local function Paint(on, active)
+			pieces[3]:SetTexture("Interface\\Buttons\\UI-CheckBox-Check" .. (active and "" or "-Disabled"))
+			pieces[3]:SetShown(on)
+		end
+		return function(shown)
+			ShowAll(pieces, shown)
+			if shown then
+				art = Paint
+			end
+		end
+	end)
 	b.Paint = function()
 		local on = get() and true or false
 		local active = not enabled or enabled()
-		fill:SetShown(on)
-		mark:SetShown(on)
-		paint(over and C.gold or (on and edge or C.border))
+		art(on, active)
 		b:SetAlpha(active and 1 or 0.35)
 		b:SetEnabled(active)
 	end
+	Kit.OnLook(b, b.Paint)
 	b:SetScript("OnClick", function()
 		set(not get())
 		b.Paint()
@@ -389,7 +876,7 @@ local function Checkbox(parent, get, set, enabled)
 	end)
 	b:SetScript("OnEnter", function()
 		over = true
-		paint(C.gold)
+		b.Paint()
 	end)
 	b:SetScript("OnLeave", function()
 		over = false
@@ -414,15 +901,25 @@ local function SliderControl(parent, min, max, step, get, set, format)
 	sl:SetMinMaxValues(min, max)
 	sl:SetValueStep(step)
 	sl:SetObeyStepOnDrag(true)
-	local track = Tex(sl, { 1, 1, 1, 0.12 })
-	track:SetHeight(4)
-	track:SetPoint("LEFT")
-	track:SetPoint("RIGHT")
-	sl:SetThumbTexture(Kit.MEDIA .. "dot")
-	local thumb = sl:GetThumbTexture()
-	if thumb then
-		thumb:SetSize(14, 14)
-		thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+	if Forever() then
+		sl:SetHeight(17)
+		Backdrop(sl, GROOVE)
+		sl:SetThumbTexture("Interface\\Buttons\\UI-SliderBar-Button-Horizontal")
+		local thumb = sl:GetThumbTexture()
+		if thumb then
+			thumb:SetSize(32, 32)
+		end
+	else
+		local track = Tex(sl, { 1, 1, 1, 0.12 })
+		track:SetHeight(4)
+		track:SetPoint("LEFT")
+		track:SetPoint("RIGHT")
+		sl:SetThumbTexture(Kit.MEDIA .. "dot")
+		local thumb = sl:GetThumbTexture()
+		if thumb then
+			thumb:SetSize(14, 14)
+			thumb:SetVertexColor(C.gold[1], C.gold[2], C.gold[3])
+		end
 	end
 	local box = CreateFrame("EditBox", nil, holder)
 	box:SetSize(56, 22)
@@ -430,8 +927,7 @@ local function SliderControl(parent, min, max, step, get, set, format)
 	box:SetAutoFocus(false)
 	box:SetFontObject("GameFontHighlightSmall")
 	box:SetJustifyH("CENTER")
-	Tex(box, C.box):SetAllPoints()
-	Outline(box, C.border)
+	Well(box, C)
 	local quiet = false
 	holder.Refresh = function()
 		quiet = true
@@ -467,19 +963,32 @@ end
 
 -- A dropdown: a flat button showing the current choice; a click opens a menu of the choices.
 -- list() returns { { value, label } } and is read again each time; with no choices the button
--- shows emptyText and does nothing.
-local function DropdownControl(parent, list, get, set, emptyText, width)
+-- shows emptyText and does nothing. In the WoW Forever look a dark box with the game's gold arrow,
+-- or with red = true (between the arrows of a cycler) the red button.
+local function DropdownControl(parent, list, get, set, emptyText, width, red)
 	local C = theme
-	local b = FlatButton(parent, "", width or 220, nil)
+	local b = NewButton(parent, "", width or 220, nil, not red and function(button)
+		local box = Backdrop(button, BOX, { 0.075, 0.068, 0.060, 1 }, C.border)
+		return function(on)
+			box:SetShown(on)
+		end
+	end or nil)
 	b.label:ClearAllPoints()
-	b.label:SetPoint("LEFT", 10, 0)
+	b.label:SetPoint("LEFT", Forever() and red and 26 or 10, 0)
 	b.label:SetPoint("RIGHT", -26, 0)
 	b.label:SetWordWrap(false)
 	local chevron = b:CreateTexture(nil, "OVERLAY")
-	chevron:SetTexture(Kit.MEDIA .. "chevron")
-	chevron:SetSize(14, 14)
-	chevron:SetPoint("RIGHT", -8, 0)
-	chevron:SetVertexColor(C.dim[1], C.dim[2], C.dim[3])
+	if Forever() then
+		b.label:SetJustifyH("CENTER")
+		chevron:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
+		chevron:SetSize(14, 14)
+		chevron:SetPoint("RIGHT", -8, -3) -- the arrow fills the upper part of its picture
+	else
+		chevron:SetTexture(Kit.MEDIA .. "chevron")
+		chevron:SetSize(14, 14)
+		chevron:SetPoint("RIGHT", -8, 0)
+		chevron:SetVertexColor(C.dim[1], C.dim[2], C.dim[3])
+	end
 	b.Refresh = function()
 		local entries = list()
 		local name
@@ -523,8 +1032,7 @@ local function EditControl(parent, width, maxLetters, get, apply)
 	box:SetFontObject("GameFontHighlight")
 	box:SetTextInsets(8, 8, 0, 0)
 	box:SetMaxLetters(maxLetters)
-	Tex(box, C.box):SetAllPoints()
-	local paint = Outline(box, C.border)
+	local paint = Well(box, C)
 	box:SetScript("OnEditFocusGained", function()
 		paint(C.gold)
 	end)
@@ -549,6 +1057,33 @@ local function EditControl(parent, width, maxLetters, get, apply)
 	return box
 end
 
+-- What draws a cycler's < (dir -1) or > (1) button in the WoW Forever look: the game's small
+-- square button with a gold arrow.
+local function ArrowButton(dir)
+	return function(b)
+		local file = "Interface\\Buttons\\UI-SpellbookIcon-" .. (dir < 0 and "PrevPage-" or "NextPage-")
+		local arrow = b:CreateTexture(nil, "ARTWORK")
+		arrow:SetTexture(file .. "Up")
+		arrow:SetSize(32, 32)
+		arrow:SetPoint("CENTER")
+		local glow = b:CreateTexture(nil, "HIGHLIGHT")
+		glow:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+		glow:SetBlendMode("ADD")
+		glow:SetSize(32, 32)
+		glow:SetPoint("CENTER")
+		b:HookScript("OnMouseDown", function()
+			arrow:SetTexture(file .. "Down")
+		end)
+		b:HookScript("OnMouseUp", function()
+			arrow:SetTexture(file .. "Up")
+		end)
+		return function(on)
+			arrow:SetShown(on)
+			glow:SetShown(on)
+		end
+	end
+end
+
 -- A dropdown with < and > buttons either side, to step through the choices one click at a time
 -- and see each take effect straight away. Same list(), get, set as DropdownControl.
 local function CyclerControl(parent, list, get, set, width)
@@ -556,7 +1091,7 @@ local function CyclerControl(parent, list, get, set, width)
 	width = width or 180
 	local box = CreateFrame("Frame", nil, parent)
 	box:SetSize(width + 2 * 30, 26)
-	local dd = DropdownControl(box, list, get, set, nil, width)
+	local dd = DropdownControl(box, list, get, set, nil, width, true)
 	dd:SetPoint("CENTER")
 	-- Moves dir choices along the list, wrapping at the ends.
 	local function Step(dir)
@@ -575,17 +1110,18 @@ local function CyclerControl(parent, list, get, set, width)
 	box.steps = {} -- for tests: [1] back, [2] forward
 	for i, side in ipairs({ { -1, "LEFT", -math.pi / 2 }, { 1, "RIGHT", math.pi / 2 } }) do
 		local dir = side[1]
-		local b = FlatButton(box, "", 26, function()
+		local b = NewButton(box, "", 26, function()
 			Step(dir)
-		end)
+		end, ArrowButton(dir))
 		b:SetPoint(side[2])
+		box.steps[i] = b
 		local arrow = b:CreateTexture(nil, "OVERLAY")
 		arrow:SetTexture(Kit.MEDIA .. "chevron")
 		arrow:SetSize(14, 14)
 		arrow:SetPoint("CENTER")
 		arrow:SetRotation(side[3])
 		arrow:SetVertexColor(C.dim[1], C.dim[2], C.dim[3])
-		box.steps[i] = b
+		arrow:SetShown(not Forever()) -- the game's button brings its own
 	end
 	box.Refresh = dd.Refresh
 	box.dropdown = dd
@@ -600,8 +1136,9 @@ local function ColorControl(parent, get, set)
 	local b = CreateFrame("Button", nil, parent)
 	b:SetSize(40, 22)
 	local swatch = Tex(b, { 1, 1, 1, 1 }, "ARTWORK")
-	swatch:SetPoint("TOPLEFT", 2, -2)
-	swatch:SetPoint("BOTTOMRIGHT", -2, 2)
+	local rim = Forever() and 3 or 2 -- inside the outline
+	swatch:SetPoint("TOPLEFT", rim, -rim)
+	swatch:SetPoint("BOTTOMRIGHT", -rim, rim)
 	local paint = Outline(b, C.border)
 	b.Refresh = function()
 		local c = get()
@@ -711,12 +1248,13 @@ function Page:Refresh()
 	end)
 end
 
--- A section heading: small gold capitals, then a thin gold line that fades out to the right.
+-- A section heading: small gold capitals (larger and in mixed case in the WoW Forever look), then a
+-- thin gold line that fades out to the right.
 -- aside (optional) is a quiet grey hint beside the heading.
 function Page:Section(label, aside)
 	local C = theme
-	local fs = Text(self.content, F.section, C.gold)
-	fs:SetText(label:upper())
+	local fs = Text(self.content, Forever() and 13 or F.section, C.gold)
+	fs:SetText(Forever() and label or label:upper()) -- the game's headings are in mixed case
 	local last = fs -- what the line starts after
 	if aside then
 		local hint = Text(self.content, F.note, C.dim)
@@ -1302,14 +1840,23 @@ function Window:FirstPage()
 	return nil
 end
 
+-- Where a page sits in the window's body: from its sides, its top and its bottom.
+local function PageInsets()
+	if Forever() then
+		return 12, 8 + CARD_H + 8, 9
+	end
+	return PAD, TITLE_H, 8
+end
+
 -- A new, empty page: a scroll frame in the window body.
 function Window:NewPage(def)
 	local scroll = CreateFrame("ScrollFrame", nil, self.frame.body)
 	-- A pinned area stays at the top of the page; the scrolling part starts under it.
 	local pin = type(def.pinned) == "table" and def.pinned or nil
 	local pinH = pin and (tonumber(pin.height) or 80) or 0
-	scroll:SetPoint("TOPLEFT", PAD, -(TITLE_H + pinH + (pin and 6 or 0)))
-	scroll:SetPoint("BOTTOMRIGHT", -PAD, 8)
+	local side, top, bottom = PageInsets()
+	scroll:SetPoint("TOPLEFT", side, -(top + pinH + (pin and 6 or 0)))
+	scroll:SetPoint("BOTTOMRIGHT", -side, bottom)
 	local content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(W - NAV_W - 2 * PAD, 10)
 	scroll:SetScrollChild(content)
@@ -1346,8 +1893,8 @@ function Window:NewPage(def)
 	if pin then
 		-- A child of the body, not of the scroll frame, which would clip it.
 		local pinned = CreateFrame("Frame", nil, self.frame.body)
-		pinned:SetPoint("TOPLEFT", PAD, -TITLE_H)
-		pinned:SetPoint("TOPRIGHT", -PAD, -TITLE_H)
+		pinned:SetPoint("TOPLEFT", side, -top)
+		pinned:SetPoint("TOPRIGHT", -side, -top)
 		pinned:SetHeight(pinH)
 		pinned:Hide()
 		scroll:SetScript("OnShow", function()
@@ -1380,6 +1927,9 @@ end
 -- Shows page key (building it the first time) and remembers it for next time. A page that
 -- fails to build is reported to onError and left blank, never thrown.
 function Window:Select(key)
+	if not self.frame then
+		self:Create() -- taken down by a change of look while it was closed
+	end
 	local def = self:PageDef(key) or self:FirstPage()
 	local pages = self.pages
 	local old = self.current and pages[self.current]
@@ -1400,11 +1950,14 @@ function Window:Select(key)
 	local page = pages[def.key]
 	page.scroll:Show()
 	page.scroll:SetVerticalScroll(0)
-	if page ~= old or fromSearch then
+	if (page ~= old or fromSearch) and not self.rebuilding then
 		FadeIn(page.scroll, 0.15, 0.25) -- a new page eases in
 	end
 	self.frame.title:SetText(def.title or def.label)
 	self.frame.subtitle:SetText(def.subtitle or "")
+	if self.PaintCard then
+		self.PaintCard(def)
+	end
 	self.FitHead()
 	for k, b in pairs(self.navButtons) do
 		b.SetSelected(k == def.key)
@@ -1428,8 +1981,59 @@ function Window:Built(def)
 		if not ok and self.onError then
 			self.onError("settings page " .. def.key .. ": " .. tostring(err))
 		end
+		if def == self:LookPage() then
+			self:AddLookRow(page)
+		end
 	end
 	return page
+end
+
+-- The page that carries the "Menu look" choice: the window's own first page (never a guest's),
+-- the one opts.lookPage names, or nil with opts.lookPage = false.
+function Window:LookPage()
+	if self.lookPage == false then
+		return nil
+	elseif type(self.lookPage) == "string" then
+		return self:PageDef(self.lookPage)
+	end
+	for _, def in ipairs(self.defs) do
+		if def.key and not def.guest then
+			return def
+		end
+	end
+	return nil
+end
+
+-- The player picked a look in a window. The window is built again for it, so that waits for the next
+-- frame, when the click is over; of several quick clicks only the last one counts.
+local function PickLook(id)
+	Kit.lookPick = id
+	C_Timer.After(0, function()
+		local pick = Kit.lookPick
+		Kit.lookPick = nil
+		if pick then
+			Kit.SetLook(pick)
+		end
+	end)
+end
+
+-- Adds the "Menu" section with the choice of look at the end of page. "Reset page" leaves it
+-- alone: it belongs to the whole family, not to this page.
+function Window.AddLookRow(_, page)
+	local L = Kit.L
+	page:Section(L["Menu"])
+	table.remove(page.sections) -- the nav lists the addon's own sections, not this one
+	local item = page:Row(L["Menu look"], L["Changes the menus of all these addons at once."], function(r)
+		local control = CyclerControl(r, function()
+			return { { "night", L["Night violet"] }, { "forever", "WoW Forever" } }
+		end, function()
+			return Kit.lookPick or Kit.Look()
+		end, PickLook, 150)
+		control.Value = nil -- not one of the page's settings for "Reset page"
+		return control
+	end)
+	item.steps = item.control.steps -- for tests
+	page.lookRow = item
 end
 
 -- A thin thumb on the page's right edge, shown only when there is something to scroll. It
@@ -1506,6 +2110,12 @@ function Window:NavButton(nav, def)
 	local C = theme
 	local b = CreateFrame("Button", nil, nav)
 	b:SetHeight(30)
+	local card -- the selected page in the WoW Forever look: a lighter box like the header card
+	if Forever() then
+		card = Backdrop(b, BOX, CARD, C.border)
+		card:SetPoint("TOPLEFT", 4, 0)
+		card:SetPoint("BOTTOMRIGHT", -4, 0)
+	end
 	local sel = Fade(b, { C.gold[1], C.gold[2], C.gold[3], 0.26 })
 	sel:SetPoint("TOPLEFT")
 	sel:SetPoint("BOTTOMLEFT")
@@ -1549,8 +2159,11 @@ function Window:NavButton(nav, def)
 	-- its own heading is gold always, dim while off.
 	b.SetSelected = function(on)
 		local off = self:IsOff(def)
-		sel:SetShown(on)
-		bar:SetShown(on)
+		sel:SetShown(on and not card)
+		bar:SetShown(on and not card)
+		if card then
+			card:SetShown(on)
+		end
 		local c = (on or headed) and C.gold or (off and C.dim or C.text)
 		label:SetTextColor(c[1], c[2], c[3], headed and (off and 0.45 or 1) or (off and 0.6 or 1))
 		if chevron then
@@ -1623,9 +2236,12 @@ function Window:CreateLogo()
 	local hero = CreateFrame("Frame", nil, win)
 	hero:SetPoint("TOPLEFT")
 	hero:SetPoint("TOPRIGHT")
-	hero:SetHeight(self.headerH)
+	hero:SetHeight(Forever() and BAR_H or self.headerH)
 	self:DragBy(hero)
 	win.hero = hero
+	if Forever() then
+		return self:CreateTitleBar(hero)
+	end
 	-- How wide the banner comes out: the picture's shape at the header's height.
 	local bw = NAV_W
 	if h.texture then
@@ -1664,10 +2280,64 @@ function Window:CreateLogo()
 	end
 end
 
--- A quiet close X at the top right of the header.
+-- The WoW Forever look's title bar in place of the banner: dark brown between two gold-brown
+-- lines, with the addon's name in gold in the middle.
+function Window:CreateTitleBar(hero)
+	local C = theme
+	Tex(hero, BAR):SetAllPoints()
+	for _, side in ipairs({ "TOP", "BOTTOM" }) do
+		local line = Tex(hero, { C.border[1], C.border[2], C.border[3], 0.8 }, "ARTWORK")
+		line:SetHeight(1)
+		line:SetPoint(side .. "LEFT")
+		line:SetPoint(side .. "RIGHT")
+	end
+	local entry = self.suite and Kit.SuiteEntry(self.suite) or nil
+	local name = Text(hero, 16, C.gold)
+	name:SetPoint("CENTER")
+	name:SetText((self.header or {}).text or entry and entry.title or self.suite or "")
+	self.frame.banner = name
+end
+
+-- The game's red X on b, or the kit's X in gold where the client lacks the art. Returns Show(on).
+local function RedClose(b)
+	local x = b:CreateTexture(nil, "ARTWORK")
+	x:SetAllPoints()
+	if not Atlas(x, "RedButton-Exit") then
+		x:SetTexture(Kit.MEDIA .. "close")
+		x:SetVertexColor(1, 0.82, 0)
+	end
+	local glow = b:CreateTexture(nil, "HIGHLIGHT")
+	glow:SetAllPoints()
+	glow:SetBlendMode("ADD")
+	local lit = Atlas(glow, "RedButton-Highlight")
+	b:HookScript("OnMouseDown", function()
+		Atlas(x, "RedButton-exit-pressed")
+	end)
+	b:HookScript("OnMouseUp", function()
+		Atlas(x, "RedButton-Exit")
+	end)
+	return function(on)
+		x:SetShown(on)
+		glow:SetShown(on and lit)
+	end
+end
+
+-- A quiet close X at the top right of the header; the game's red X on the window's corner in the
+-- WoW Forever look.
 function Window:CreateHeader()
 	local C = theme
 	local win = self.frame
+	if Forever() then
+		local red = CreateFrame("Button", nil, win)
+		red:SetSize(26, 26)
+		red:SetPoint("TOPRIGHT", 5, 5)
+		red:SetFrameLevel((win:GetFrameLevel() or 1) + 30)
+		RedClose(red)(true)
+		red:SetScript("OnClick", function()
+			win:Hide()
+		end)
+		return
+	end
 	local close = CreateFrame("Button", nil, win.hero)
 	close:SetSize(28, 28)
 	close:SetPoint("TOPRIGHT", -8, -8)
@@ -1692,6 +2362,9 @@ end
 function Window:CreatePageHead()
 	local C = theme
 	local win = self.frame
+	if Forever() then
+		return self:CreateCard()
+	end
 	win.title = Text(win.body, F.title, C.text)
 	win.title:SetPoint("TOPLEFT", PAD + 4, -12)
 	win.subtitle = Text(win.body, F.subtitle, C.dim)
@@ -1703,6 +2376,52 @@ function Window:CreatePageHead()
 		local room = WidthOf(win.body, W - NAV_W) - 2 * PAD - 16 - Num(win.title:GetStringWidth(), 0)
 		win.subtitle:SetWidth(math.max(40, room))
 	end
+	win.body:SetScript("OnSizeChanged", self.FitHead)
+	self.FitHead()
+end
+
+-- The WoW Forever look's header card at the top of the page's panel: the addon's painted icon,
+-- the page's name in large gold letters and its subtitle under it.
+function Window:CreateCard()
+	local C = theme
+	local win = self.frame
+	local card = CreateFrame("Frame", nil, win.body)
+	card:SetPoint("TOPLEFT", 8, -8)
+	card:SetPoint("TOPRIGHT", -8, -8)
+	card:SetHeight(CARD_H)
+	Backdrop(card, BOX, CARD, C.border)
+	local size = CARD_H - 16
+	local icon = card:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(size, size)
+	icon:SetPoint("LEFT", 9, 0)
+	win.title = Text(card, F.title + 2, C.gold)
+	win.title:SetWordWrap(false)
+	win.subtitle = Text(card, F.subtitle, { C.text[1], C.text[2], C.text[3], 0.85 })
+	win.subtitle:SetPoint("TOPLEFT", win.title, "BOTTOMLEFT", 0, -4)
+	win.subtitle:SetWordWrap(true)
+	win.subtitle:SetMaxLines(2)
+	local left = 9
+	-- The icon of the addon a page belongs to: a guest's page wears the guest's.
+	self.PaintCard = function(def)
+		local key = def and def.guest or self.suite
+		local entry = key and Kit.SuiteEntry(key)
+		local texture = key and Kit.BadgeIcon(key) or entry and entry.icon or nil
+		icon:SetShown(texture ~= nil)
+		if texture then
+			icon:SetTexture(texture)
+		end
+		left = texture and 9 + size + 12 or 12
+	end
+	-- Name and subtitle share the height; the subtitle may take two lines.
+	self.FitHead = function()
+		local room = math.max(80, WidthOf(win.body, W - BODY_X - EDGE_X) - 16 - left - 12)
+		win.title:SetWidth(room)
+		win.subtitle:SetWidth(room)
+		local block = HeightOf(win.title) + 4 + HeightOf(win.subtitle)
+		win.title:ClearAllPoints()
+		win.title:SetPoint("TOPLEFT", left, -math.max(5, math.floor((CARD_H - block) / 2)))
+	end
+	self.PaintCard(nil)
 	win.body:SetScript("OnSizeChanged", self.FitHead)
 	self.FitHead()
 end
@@ -1845,23 +2564,32 @@ end
 function Window:CreateNav()
 	local C = theme
 	local nav = CreateFrame("Frame", nil, self.frame)
-	nav:SetPoint("TOPLEFT", 0, -self.headerH)
-	nav:SetPoint("BOTTOMLEFT")
-	nav:SetWidth(NAV_W)
-	Tex(nav, { 0, 0, 0, 0.25 }):SetAllPoints() -- no edge line, for a smooth join
+	local rim = 0 -- what the scrolling list leaves free at the nav's edges
+	if Forever() then
+		nav:SetPoint("TOPLEFT", SIDE_X, -(BAR_H + 6))
+		nav:SetPoint("BOTTOMLEFT", SIDE_X, 6)
+		nav:SetWidth(SIDE_W)
+		Backdrop(nav, BOX, C.panel, C.border)
+		rim = 2
+	else
+		nav:SetPoint("TOPLEFT", 0, -self.headerH)
+		nav:SetPoint("BOTTOMLEFT")
+		nav:SetWidth(NAV_W)
+		Tex(nav, { 0, 0, 0, 0.25 }):SetAllPoints() -- no edge line, for a smooth join
+	end
 	local top = self.noSearch and 0 or self:CreateSearch(nav)
 	local foot = self:CreateNavFoot(nav)
 	local scroll = CreateFrame("ScrollFrame", nil, nav)
-	scroll:SetPoint("TOPLEFT", 0, -top)
-	scroll:SetPoint("BOTTOMRIGHT", 0, foot)
+	scroll:SetPoint("TOPLEFT", rim, -math.max(rim, top))
+	scroll:SetPoint("BOTTOMRIGHT", -rim, math.max(rim, foot))
 	local content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(NAV_W, 10)
+	content:SetSize(Forever() and SIDE_W - 2 * rim or NAV_W, 10)
 	scroll:SetScrollChild(content)
 	scroll:EnableMouseWheel(true)
 	-- A small arrow at the bottom while the list goes on below.
 	local more = CreateFrame("Frame", nil, nav)
-	more:SetPoint("BOTTOMLEFT", 0, foot)
-	more:SetPoint("BOTTOMRIGHT", 0, foot)
+	more:SetPoint("BOTTOMLEFT", 2 * rim, math.max(2 * rim, foot))
+	more:SetPoint("BOTTOMRIGHT", -2 * rim, math.max(2 * rim, foot))
 	more:SetHeight(14)
 	more:SetFrameLevel((scroll:GetFrameLevel() or 1) + 10)
 	Tex(more, { 0, 0, 0, 0.55 }):SetAllPoints()
@@ -2114,9 +2842,8 @@ function Window:CreateSearch(nav)
 	box:SetFontObject("GameFontHighlightSmall")
 	box:SetTextInsets(26, 24, 0, 0)
 	box:SetMaxLetters(40)
-	Tex(box, C.box):SetAllPoints()
 	local rest = { C.border[1], C.border[2], C.border[3], 0.55 } -- a quiet edge until the box has the keyboard
-	local paint = Outline(box, rest)
+	local paint = Well(box, C, rest)
 	local glass = box:CreateTexture(nil, "OVERLAY")
 	glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
 	glass:SetSize(14, 14)
@@ -2245,8 +2972,9 @@ function Window:ResultsView()
 		return self.results
 	end
 	local scroll = CreateFrame("ScrollFrame", nil, self.frame.body)
-	scroll:SetPoint("TOPLEFT", PAD, -TITLE_H)
-	scroll:SetPoint("BOTTOMRIGHT", -PAD, 8)
+	local side, top, bottom = PageInsets()
+	scroll:SetPoint("TOPLEFT", side, -top)
+	scroll:SetPoint("BOTTOMRIGHT", -side, bottom)
 	local content = CreateFrame("Frame", nil, scroll)
 	content:SetSize(W - NAV_W - 2 * PAD, 10)
 	scroll:SetScrollChild(content)
@@ -2653,18 +3381,28 @@ function Window:SwitchTo(entry)
 	end
 end
 
--- The foot of the left column: the version on the left, the other registered addons' icons on
--- the right. Returns the height it takes (0 with neither).
-function Window:CreateNavFoot(nav)
-	local C = theme
+-- The other addons this window offers: every registered one but those whose pages it has already
+-- and those that are kept out for now. With all = true this window's own addon is in the list too.
+function Window:Family(all)
 	local others = {}
 	for _, e in ipairs(Kit.suite or {}) do
 		-- Not itself, not an addon whose pages are in this window's menu already, and not one
 		-- that is kept out of the other addons' menus for now (NOT_YET).
-		if e.key ~= self.suite and not (self.guests and self.guests[e.key]) and not NOT_YET[e.key] then
+		if e.key == self.suite then
+			others[#others + 1] = all and e or nil
+		elseif not (self.guests and self.guests[e.key]) and not NOT_YET[e.key] then
 			others[#others + 1] = e
 		end
 	end
+	return others
+end
+
+-- The foot of the left column: the version on the left, the other registered addons' icons on
+-- the right (in the WoW Forever look they are the tabs beside the window). Returns the height it
+-- takes (0 with neither).
+function Window:CreateNavFoot(nav)
+	local C = theme
+	local others = Forever() and {} or self:Family()
 	if #others == 0 and not self.version then
 		return 0
 	end
@@ -2701,6 +3439,9 @@ function Window:CreateNavFoot(nav)
 		fs:SetWordWrap(false)
 		fs:SetText(self.version)
 		fs:SetAlpha(0.8)
+	end
+	if Forever() then
+		return height -- CreateTabs makes the icons
 	end
 	self.suiteButtons = {} -- for tests
 	for i, e in ipairs(others) do
@@ -2751,18 +3492,124 @@ function Window:CreateNavFoot(nav)
 	return height
 end
 
+-- One icon tab on the window's right outside edge, with the game's own side tab art: entry's
+-- painted icon, lit up while it is this window's addon (here). size is its height.
+function Window:SideTab(entry, size, here)
+	local C = theme
+	local b = CreateFrame("Button", nil, self.frame)
+	b:SetSize(size, size)
+	local icon = b:CreateTexture(nil, "ARTWORK")
+	icon:SetTexture(Kit.BadgeIcon(entry.key) or entry.icon)
+	local back = b:CreateTexture(nil, "BACKGROUND")
+	local lit
+	if Atlas(back, "common-sidetab") then
+		-- The atlas pieces share one middle, as in the game's tab. They keep their proportions.
+		local art = _G.C_Texture.GetAtlasInfo("common-sidetab")
+		local tall = Num(art.height, 60)
+		local scale = size / math.max(1, tall - 5) -- the art has 5 empty pixels under it
+		-- Sizes one piece from its own atlas and puts it in the middle.
+		local function Fit(t, name)
+			local info = _G.C_Texture.GetAtlasInfo(name)
+			t:SetSize(Num(info and info.width, tall) * scale, Num(info and info.height, tall) * scale)
+			t:SetPoint("CENTER")
+		end
+		b:SetWidth(Num(art.width, tall) * scale)
+		Fit(back, "common-sidetab")
+		icon:SetSize(size * 0.86, size * 0.86)
+		icon:SetPoint("CENTER", -4 * scale, 0)
+		local mask = b.CreateMaskTexture and b:CreateMaskTexture()
+		if mask and _G.C_Texture.GetAtlasInfo("common-sidetab-mask") then
+			mask:SetAtlas("common-sidetab-mask")
+			Fit(mask, "common-sidetab-mask")
+			icon:AddMaskTexture(mask)
+		end
+		lit = b:CreateTexture(nil, "OVERLAY")
+		if Atlas(lit, "common-sidetab-selected") then
+			Fit(lit, "common-sidetab-selected")
+		end
+		-- The same art once more as light: the selected tab glows, like the profession book's.
+		if here then
+			local shine = b:CreateTexture(nil, "OVERLAY", nil, 1)
+			if Atlas(shine, "common-sidetab-selected") then
+				Fit(shine, "common-sidetab-selected")
+				shine:SetBlendMode("ADD")
+			end
+		end
+		local glow = b:CreateTexture(nil, "HIGHLIGHT")
+		if Atlas(glow, "common-sidetab-hover") then
+			Fit(glow, "common-sidetab-hover")
+		end
+	else
+		-- No such art in this client: a plain box with the thin rounded edge.
+		back:Hide()
+		Backdrop(b, BOX, C.box, here and C.gold or C.border)
+		icon:SetPoint("TOPLEFT", 3, -3)
+		icon:SetPoint("BOTTOMRIGHT", -3, 3)
+	end
+	if lit then
+		lit:SetShown(here)
+	end
+	b:SetScript("OnEnter", function()
+		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(entry.title or entry.key)
+		if not here then
+			GameTooltip:AddLine(Kit.L["Click to open its settings."], 1, 1, 1)
+		end
+		GameTooltip:Show()
+	end)
+	b:SetScript("OnLeave", function()
+		GameTooltip:Hide()
+	end)
+	b:SetScript("OnClick", function()
+		GameTooltip:Hide()
+		if not here then
+			Sound("tab")
+			self:SwitchTo(entry)
+		end
+	end)
+	return b
+end
+
+-- The family as icon tabs down the window's right outside edge (WoW Forever look), in the same
+-- order in every window. None when there is no other addon. The window's clamp grows by them, so
+-- they stay on the screen too.
+function Window:CreateTabs()
+	local win = self.frame
+	local family = self:Family(true)
+	local wide = 0
+	self.suiteButtons, self.suiteHere = {}, nil -- for tests
+	if #family > 1 then
+		-- They all fit beside the smallest window.
+		local step = math.min(TAB_SIZE + 4, (MIN_H - TAB_TOP - 8) / #family)
+		for i, e in ipairs(family) do
+			local here = e.key == self.suite
+			local b = self:SideTab(e, step - 4, here)
+			b:SetPoint("TOPLEFT", win, "TOPRIGHT", METAL_OUT - 4, -(TAB_TOP + (i - 1) * step))
+			if here then
+				self.suiteHere = b
+			else
+				self.suiteButtons[#self.suiteButtons + 1] = b
+			end
+			wide = math.max(wide, WidthOf(b, TAB_SIZE))
+		end
+	end
+	-- left, right, top, bottom: the metal frame all around, the tabs on the right.
+	win:SetClampRectInsets(-METAL_OUT, METAL_OUT + wide, METAL_OUT, -METAL_OUT)
+end
+
 -- The footer: the window's own buttons, then Close on the right.
 function Window:CreateFooter()
 	local win = self.frame
 	local footer = CreateFrame("Frame", nil, win)
-	footer:SetPoint("BOTTOMLEFT", NAV_W, 0)
+	Kit.footers[footer] = true
+	footer:SetPoint("BOTTOMLEFT", Forever() and BODY_X or NAV_W, 0)
 	footer:SetPoint("BOTTOMRIGHT")
-	footer:SetHeight(FOOTER_H)
+	footer:SetHeight(Forever() and FOOTER_H - 8 or FOOTER_H)
 	-- Quiet words, "Test | Close", with no line over them (the family's footer style).
 	local last = TextLink(footer, Kit.L["Close"], function()
 		win:Hide()
 	end)
-	last:SetPoint("RIGHT", -PAD, 0)
+	last:SetPoint("RIGHT", Forever() and -24 or -PAD, 0) -- clear of the grip
 	win.footerButtons = {}
 	for i = #(self.footer or {}), 1, -1 do
 		local d = self.footer[i]
@@ -2966,7 +3813,7 @@ function Window:CreateReset(footer, before)
 	local b = TextLink(footer, Kit.L["Reset page"], function()
 		self:ResetPage()
 	end)
-	b:SetPoint("LEFT", PAD, 0)
+	b:SetPoint("LEFT", Forever() and 2 or PAD, 0)
 	b:HookScript("OnEnter", function()
 		GameTooltip:SetOwner(b, "ANCHOR_TOP")
 		if self.undo then
@@ -3049,7 +3896,135 @@ function Window:ResetPage()
 	self:PaintReset()
 end
 
--- The resize grip, bottom right: three short diagonal lines. Remembers the size.
+-- Draws a window's resize grip: three short diagonal lines, gold under the mouse, or the game's
+-- own grip in the WoW Forever look. C is the palette.
+function Kit.DressGrip(grip, C)
+	local over = false
+	local art -- colors the lines (night)
+	Dress(grip, function()
+		local lines = {}
+		for i = 1, 3 do
+			local l = Tex(grip, C.dim, "OVERLAY")
+			l:SetSize(i * 5, 1)
+			l:SetPoint("BOTTOMRIGHT", -1, i * 4 - 3)
+			lines[i] = l
+		end
+		-- Colors the three lines.
+		local function Paint()
+			local c = over and C.gold or C.dim
+			for _, l in ipairs(lines) do
+				l:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
+			end
+		end
+		return function(on)
+			ShowAll(lines, on)
+			art = on and Paint or nil
+		end
+	end, function()
+		local file = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+		local pieces = {}
+		for i, piece in ipairs({ { "Up", "ARTWORK" }, { "Highlight", "HIGHLIGHT" } }) do
+			local t = grip:CreateTexture(nil, piece[2])
+			t:SetTexture(file .. piece[1])
+			t:SetAllPoints()
+			pieces[i] = t
+		end
+		return function(on)
+			ShowAll(pieces, on)
+		end
+	end)
+	grip:SetScript("OnEnter", function()
+		over = true
+		if art then
+			art()
+		end
+	end)
+	grip:SetScript("OnLeave", function()
+		over = false
+		if art then
+			art()
+		end
+	end)
+end
+
+-- Draws a close button: a quiet X, brighter under the mouse, or the game's red X in the WoW
+-- Forever look. C is the palette, size the quiet X's.
+function Kit.DressClose(close, C, size)
+	local x
+	-- Colors the quiet X.
+	local function Paint(hot)
+		if x then
+			local c = hot and C.text or C.dim
+			x:SetVertexColor(c[1], c[2], c[3], hot and 0.8 or 0.45)
+		end
+	end
+	Dress(close, function()
+		x = close:CreateTexture(nil, "ARTWORK")
+		x:SetTexture(Kit.MEDIA .. "close")
+		x:SetSize(size, size)
+		x:SetPoint("CENTER")
+		return function(on)
+			x:SetShown(on)
+			Paint(false)
+		end
+	end, function()
+		return RedClose(close)
+	end)
+	close:SetScript("OnEnter", function()
+		Paint(true)
+	end)
+	close:SetScript("OnLeave", function()
+		Paint(false)
+	end)
+end
+
+-- Draws a window's ground: the palette's dark fill with a 1px border, or in the WoW Forever look
+-- near-black inside the game's metal frame. C is the palette; top (optional) is how far down the
+-- night fill starts.
+function Kit.DressWindow(win, C, top)
+	Dress(win, function()
+		-- With a header that fades in at the left, the fill starts below it and the game shows behind.
+		local bg = Tex(win, C.bg)
+		if top then
+			bg:SetPoint("TOPLEFT", 0, -top)
+			bg:SetPoint("BOTTOMRIGHT")
+		else
+			bg:SetAllPoints()
+		end
+		local paint, edges = ThinOutline(win, C.border)
+		edges[5] = bg
+		return function(on)
+			ShowAll(edges, on)
+			if on then
+				paint(C.border)
+			end
+		end
+	end, function()
+		local ground = win:CreateTexture(nil, "BACKGROUND", nil, -8)
+		ground:SetColorTexture(0.012, 0.010, 0.008, 0.95)
+		ground:SetAllPoints()
+		local metal = Backdrop(win, METAL, nil, nil, METAL_OUT)
+		return function(on)
+			ground:SetShown(on)
+			metal:SetShown(on)
+		end
+	end)
+end
+
+-- In the WoW Forever look: a brown panel with the thin rounded edge behind f, reaching out pixels
+-- around it. Nothing at night.
+function Kit.DressInset(f, C, out)
+	Dress(f, function()
+		return function() end
+	end, function()
+		local box = Backdrop(f, BOX, C.panel, C.border, out)
+		return function(on)
+			box:SetShown(on)
+		end
+	end)
+end
+
+-- The resize grip, bottom right. Remembers the size.
 function Window:CreateGrip(footer)
 	local C = theme
 	local win = self.frame
@@ -3057,25 +4032,7 @@ function Window:CreateGrip(footer)
 	grip:SetSize(16, 16)
 	grip:SetPoint("BOTTOMRIGHT", -3, 3)
 	grip:SetFrameLevel((footer:GetFrameLevel() or 1) + 5)
-	local lines = {}
-	for i = 1, 3 do
-		local l = Tex(grip, C.dim, "OVERLAY")
-		l:SetSize(i * 5, 1)
-		l:SetPoint("BOTTOMRIGHT", -1, i * 4 - 3)
-		lines[i] = l
-	end
-	-- Colors the three lines.
-	local function Paint(c)
-		for _, l in ipairs(lines) do
-			l:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
-		end
-	end
-	grip:SetScript("OnEnter", function()
-		Paint(C.gold)
-	end)
-	grip:SetScript("OnLeave", function()
-		Paint(C.dim)
-	end)
+	Kit.DressGrip(grip, C)
 	grip:SetScript("OnMouseDown", function()
 		win:StartSizing("BOTTOMRIGHT")
 	end)
@@ -3113,20 +4070,32 @@ function Window:Create()
 	end
 	-- Escape closes it.
 	if name then
-		table.insert(UISpecialFrames, name)
+		_G[name] = win -- this one, also when the window was built before in another look
+		local listed = false
+		for _, special in ipairs(UISpecialFrames) do
+			listed = listed or special == name
+		end
+		if not listed then
+			table.insert(UISpecialFrames, name)
+		end
 	end
-	-- The background starts below the logo block, so the logo's fade shows the game behind.
-	local bg = Tex(win, C.bg)
-	bg:SetPoint("TOPLEFT", 0, -self.headerH)
-	bg:SetPoint("BOTTOMRIGHT")
-	Outline(win, C.border)
+	Kit.DressWindow(win, C, self.headerH)
+	self.ownDefs = self.ownDefs or self.defs -- without the guests, who are taken in anew each time
+	self.defs = self.ownDefs
 	self:AdoptGuests()
 	self:CreateLogo()
 	self:CreateHeader()
 	self:CreateNav()
 	win.body = CreateFrame("Frame", nil, win)
-	win.body:SetPoint("TOPLEFT", NAV_W, -self.headerH)
-	win.body:SetPoint("BOTTOMRIGHT", 0, FOOTER_H)
+	if Forever() then
+		win.body:SetPoint("TOPLEFT", BODY_X, -(BAR_H + 6))
+		win.body:SetPoint("BOTTOMRIGHT", -EDGE_X, FOOTER_H - 8)
+		Kit.DressInset(win.body, C)
+		self:CreateTabs()
+	else
+		win.body:SetPoint("TOPLEFT", NAV_W, -self.headerH)
+		win.body:SetPoint("BOTTOMRIGHT", 0, FOOTER_H)
+	end
 	self:CreatePageHead()
 	self:CreateGrip(self:CreateFooter())
 	win:SetScript("OnShow", function()
@@ -3159,10 +4128,12 @@ end
 
 -- Opens the window on page key (or the last page shown).
 function Window:Open(key)
+	Kit.TrackWindow(self)
+	Kit.SyncLook()
 	if not self.frame then
 		self:Create()
 	end
-	if not self.frame:IsShown() then
+	if not self.frame:IsShown() and not self.rebuilding then
 		FadeIn(self.frame, 0.12, 0.2)
 	end
 	self.frame:Show()
@@ -3213,7 +4184,7 @@ end
 
 -- A settings window (not built until first opened). See the top of this file for opts.
 function Kit.NewSettings(opts)
-	return setmetatable({
+	local self = setmetatable({
 		name = opts.name,
 		db = opts.db,
 		header = opts.header,
@@ -3227,6 +4198,7 @@ function Kit.NewSettings(opts)
 		onReset = opts.onReset,
 		version = type(opts.version) == "string" and opts.version ~= "" and opts.version or nil,
 		suite = opts.suite,
+		lookPage = opts.lookPage,
 		noSearch = opts.search == false,
 		-- The window's own palette: its colors over the kit's, or the kit's.
 		colors = type(opts.colors) == "table" and setmetatable(opts.colors, { __index = BASE }) or BASE,
@@ -3234,6 +4206,167 @@ function Kit.NewSettings(opts)
 		navButtons = {},
 		powerButtons = {},
 	}, Window)
+	Kit.TrackWindow(self)
+	return self
+end
+
+-- ------------------------------------------------------------ changing the look
+
+-- Every settings window made, so a change of look reaches it.
+Kit.windows = Kit.windows or {}
+
+-- Remembers a settings window, its saved settings and its palette. Also called when one opens:
+-- an older copy of the kit made its windows without this.
+function Kit.TrackWindow(window)
+	for _, known in ipairs(Kit.windows) do
+		if known == window then
+			return
+		end
+	end
+	Kit.windows[#Kit.windows + 1] = window
+	Kit.AddLookDb(window.db)
+	if type(window.colors) == "table" then
+		AdoptPalette(window.colors)
+	end
+end
+
+-- Takes the built window down: closes it (its page and the addon hear that, as when the player
+-- closes it) and puts its frames away for good. The window itself, its pages table and its
+-- settings stay. Returns what Rebuild needs to bring it back, or nil when it was not open.
+function Window:TakeDown()
+	local win = self.frame
+	if not win then
+		return nil
+	end
+	local state
+	if self:IsShown() then
+		local page = self.current and self.pages[self.current]
+		state = { key = self.current, width = win:GetWidth(), height = win:GetHeight(),
+			point = { win:GetPoint(1) }, strata = win:GetFrameStrata() }
+		if self.searching then
+			state.search = self.searchBox:GetText()
+		elseif page then
+			state.scroll = Num(page.scroll:GetVerticalScroll(), 0)
+			-- How far down the page's view the "Menu look" row is: the arrows stay under the mouse.
+			state.row = page.lookRow and Num(page.lookRow.y, 0) - state.scroll or nil
+		end
+	end
+	if not state then
+		win:SetScript("OnHide", nil) -- it was closed before: nobody needs to hear it again
+	end
+	win:Hide()
+	win:SetScript("OnShow", nil)
+	win:SetScript("OnHide", nil)
+	-- A frame cannot be deleted: it goes under a parent that never shows.
+	if not Kit.attic then
+		Kit.attic = CreateFrame("Frame")
+		Kit.attic:Hide()
+	end
+	win:ClearAllPoints()
+	win:SetParent(Kit.attic)
+	self.frame = nil
+	-- Emptied, not replaced: addons keep the pages table.
+	wipe(self.pages)
+	wipe(self.navButtons)
+	wipe(self.powerButtons)
+	for _, field in ipairs({ "navItems", "navScroll", "navContent", "outline", "outlineUsed", "results", "hits",
+		"searchBox", "EmptySearch", "PaintNavMore", "FitHead", "PaintCard", "resetButton", "resetSaid", "undo",
+		"suiteButtons", "suiteHere" }) do
+		self[field] = nil
+	end
+	self.searching = false
+	return state
+end
+
+-- Builds the window again and opens it where and as TakeDown found it.
+function Window:Rebuild(state)
+	self.rebuilding = true
+	local ok, err = pcall(function()
+		self:Create()
+		local win = self.frame
+		if type(state.width) == "number" and type(state.height) == "number" then
+			win:SetSize(state.width, state.height)
+		end
+		local p = state.point
+		if p[1] then
+			win:ClearAllPoints()
+			win:SetPoint(p[1], UIParent, p[3], p[4], p[5])
+		end
+		if type(state.strata) == "string" then
+			win:SetFrameStrata(state.strata)
+		end
+		self:Open(state.key)
+		if state.search and self.searchBox then
+			self.searchBox:SetText(state.search)
+			self:Search(state.search)
+			return
+		end
+		local page = self.pages[self.current]
+		-- Back to the same place on the page.
+		local function Go()
+			page:ScrollTo(state.row and page.lookRow and Num(page.lookRow.y, 0) - state.row or state.scroll)
+		end
+		Go()
+		-- The page lays out once more on the next frame; go again after it.
+		C_Timer.After(0, function()
+			if self.pages[self.current] == page and not self.searching then
+				Go()
+			end
+		end)
+	end)
+	self.rebuilding = nil
+	if not ok and self.onError then
+		self.onError("settings look: " .. tostring(err))
+	end
+end
+
+-- True when object sits in a window that was taken down.
+local function InAttic(object)
+	local at = object
+	for _ = 1, 40 do
+		if at == nil or at == Kit.attic then
+			break
+		end
+		at = at.GetParent and at:GetParent() or nil
+	end
+	return at ~= nil and at == Kit.attic
+end
+
+-- Shows the look in use everywhere, at once: the palettes change, what the panels and the
+-- addons' own frames are made of redraws itself, and the settings windows are built again (an
+-- open one right away, a closed one when it next opens).
+function Kit.ApplyLook()
+	local before = {}
+	for palette in pairs(Kit.palettes) do
+		before[palette] = Snapshot(palette)
+	end
+	Kit.lookBefore = before
+	for palette in pairs(Kit.palettes) do
+		FillPalette(palette)
+	end
+	local open = {}
+	for _, window in ipairs(Kit.windows) do
+		local ok, state = pcall(window.TakeDown, window)
+		if ok and state then
+			open[#open + 1] = { window, state }
+		end
+	end
+	-- What went away with a window is forgotten; the rest redraws.
+	local keep = {}
+	for _, part in ipairs(Kit.lookParts) do
+		if not (Kit.attic and InAttic(part[1])) then
+			keep[#keep + 1] = part
+		end
+	end
+	Kit.lookParts = keep
+	for i = 1, #keep do
+		local part = keep[i]
+		pcall(part[2], part[1], part[3], part[4], part)
+	end
+	Kit.lookBefore = {}
+	for _, one in ipairs(open) do
+		one[1]:Rebuild(one[2])
+	end
 end
 
 -- Building, showing and refreshing run with the window's own palette as the theme.

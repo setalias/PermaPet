@@ -1,6 +1,9 @@
 -- ForeverKit panel: a plain window in the settings window's look (dark leather, thin border,
 -- gold line under the header, flat buttons), for everything that is not the settings window:
 -- lists, cards, text windows. Loaded after Settings.lua, whose colors and drawing helpers it uses.
+-- It follows the "Menu look" choice, also while it is open: in the WoW Forever look the game's metal
+-- frame, a brown panel behind the body, the red X and red buttons in the footer. Its size, its
+-- parts and where they sit stay the same.
 --
 --   local P = Kit.NewPanel({
 --     name = "MyAddonList",               -- global frame name (Escape closes it)
@@ -120,17 +123,7 @@ function Panel:CreateHeader(height, title)
 	local close = CreateFrame("Button", nil, header)
 	close:SetSize(24, 24)
 	close:SetPoint("RIGHT", -6, 0)
-	local x = close:CreateTexture(nil, "ARTWORK")
-	x:SetTexture(Kit.MEDIA .. "close")
-	x:SetSize(14, 14)
-	x:SetPoint("CENTER")
-	x:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.45)
-	close:SetScript("OnEnter", function()
-		x:SetVertexColor(C.text[1], C.text[2], C.text[3], 0.8)
-	end)
-	close:SetScript("OnLeave", function()
-		x:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], 0.45)
-	end)
+	Kit.DressClose(close, C, 14)
 	close:SetScript("OnClick", function()
 		win:Hide()
 	end)
@@ -147,6 +140,7 @@ function Panel:CreateFooter(defs, withClose)
 	footer:SetPoint("BOTTOMLEFT")
 	footer:SetPoint("BOTTOMRIGHT")
 	footer:SetHeight(FOOTER_H)
+	Kit.footers[footer] = true
 	self.footer, self.buttons, self.bars = footer, {}, {}
 	local previous, previousPrimary
 	for i, d in ipairs(defs or {}) do
@@ -179,32 +173,14 @@ function Panel:CreateFooter(defs, withClose)
 	end
 end
 
--- The resize grip, bottom right: three short diagonal lines, like the settings window's.
+-- The resize grip, bottom right, like the settings window's.
 function Panel:CreateGrip()
 	local win = self.frame
 	local grip = CreateFrame("Button", nil, win)
 	grip:SetSize(16, 16)
 	grip:SetPoint("BOTTOMRIGHT", -3, 3)
 	grip:SetFrameLevel((self.footer:GetFrameLevel() or 1) + 5)
-	local lines = {}
-	for i = 1, 3 do
-		local l = Kit.Tex(grip, C.dim, "OVERLAY")
-		l:SetSize(i * 5, 1)
-		l:SetPoint("BOTTOMRIGHT", -1, i * 4 - 3)
-		lines[i] = l
-	end
-	-- Colors the three lines.
-	local function Paint(c)
-		for _, l in ipairs(lines) do
-			l:SetColorTexture(c[1], c[2], c[3], c[4] or 1)
-		end
-	end
-	grip:SetScript("OnEnter", function()
-		Paint(C.gold)
-	end)
-	grip:SetScript("OnLeave", function()
-		Paint(C.dim)
-	end)
+	Kit.DressGrip(grip, C)
 	grip:SetScript("OnMouseDown", function()
 		self.sizing = true
 		win:StartSizing("BOTTOMRIGHT")
@@ -250,8 +226,7 @@ function Panel:Create(opts)
 	if self.name then
 		table.insert(UISpecialFrames, self.name) -- Escape closes it
 	end
-	Kit.Tex(win, C.bg):SetAllPoints()
-	Kit.Outline(win, C.border)
+	Kit.DressWindow(win, C)
 	self:DragBy(win)
 	local headerH = opts.headerHeight or HEADER_H
 	if headerH > 0 then
@@ -264,6 +239,7 @@ function Panel:Create(opts)
 	local body = CreateFrame("Frame", nil, win)
 	body:SetPoint("TOPLEFT", PAD, -headerH - 8)
 	body:SetPoint("BOTTOMRIGHT", -PAD, FOOTER_H + 4)
+	Kit.DressInset(body, C, 6)
 	self.body = body
 	win:Hide()
 end
@@ -293,6 +269,7 @@ end
 
 -- A panel (see the top of this file for opts), built now and hidden.
 function Kit.NewPanel(opts)
+	Kit.SyncLook()
 	local self = setmetatable({ name = opts.name, db = opts.db, pointKey = opts.pointKey,
 		sizeKey = opts.sizeKey, resize = opts.resize, onSized = opts.onSized }, Panel)
 	self:Create(opts)
