@@ -69,8 +69,8 @@
 --   Kit.ToggleHosted("MyAddon")  Kit.HostOf("MyAddon") -> the host's window, or nil
 -- In such a window each heading is a menu item of its own: a click opens it and folds the others.
 --
--- Two looks. The menus come as "Night violet" (the default, all of the above) or as "WoW Forever":
--- the game's own art, with a metal frame, brown panels, red buttons, a title bar with the red X,
+-- Two looks. The menus come as "WoW Forever" (the default) or as "Night violet" (as described above).
+-- WoW Forever is the game's own art: a metal frame, brown panels, red buttons, a title bar with the red X,
 -- a card with the addon's icon over the page, and the other addons as icon tabs down the window's
 -- right edge. The kit adds the choice itself: a "Menu look" button in the footer of every page, and a
 -- small "Menu" section at the end of the window's own first page (opts.lookPage = "key" puts the
@@ -331,6 +331,34 @@ local function Backdrop(f, info, fill, edge, out)
 		end
 	end
 	return b
+end
+
+-- A worn, uneven surface over f's fill, so a large brown area does not look like plain paint: the
+-- aged parchment of the game's achievement window, darkened until its middle tone is color. inset
+-- keeps it inside a rounded edge. The picture is cut to f's shape, so it is never squeezed. Returns the texture.
+local GRAIN = "Interface\\AchievementFrame\\UI-Achievement-AchievementBackground"
+-- The picture's middle tone; the size of its upper half, the part used, in a file 1024 high.
+local GRAIN_TONE, GRAIN_W, GRAIN_H, GRAIN_FILE_H = { 0.60, 0.46, 0.20 }, 512, 508, 1024
+local function Grain(f, color, inset)
+	local t = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+	t:SetTexture(GRAIN)
+	t:SetVertexColor(math.min(1, color[1] / GRAIN_TONE[1]), math.min(1, color[2] / GRAIN_TONE[2]),
+		math.min(1, color[3] / GRAIN_TONE[3]))
+	t:SetPoint("TOPLEFT", inset, -inset)
+	t:SetPoint("BOTTOMRIGHT", -inset, inset)
+	-- Shows as much of the picture as f is large, at its own size, or enlarged when f is larger.
+	local function Cut()
+		local w, h = f:GetWidth(), f:GetHeight()
+		if type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+			local scale = math.max(1, w / GRAIN_W, h / GRAIN_H)
+			local tall = h / scale
+			local top = (GRAIN_H - tall) / 2 -- from the middle: its edges are darker
+			t:SetTexCoord(0, w / GRAIN_W / scale, top / GRAIN_FILE_H, (top + tall) / GRAIN_FILE_H)
+		end
+	end
+	Cut()
+	f:HookScript("OnSizeChanged", Cut)
+	return t
 end
 
 -- Puts an atlas on a texture. False when the client does not have it.
@@ -2026,7 +2054,7 @@ function Window.AddLookRow(_, page)
 	table.remove(page.sections) -- the nav lists the addon's own sections, not this one
 	local item = page:Row(L["Menu look"], L["Changes the menus of all these addons at once."], function(r)
 		local control = CyclerControl(r, function()
-			return { { "night", L["Night violet"] }, { "forever", "WoW Forever" } }
+			return { { "forever", "WoW Forever" }, { "night", L["Night violet"] } }
 		end, function()
 			return Kit.lookPick or Kit.Look()
 		end, PickLook, 150)
@@ -2286,6 +2314,7 @@ end
 function Window:CreateTitleBar(hero)
 	local C = theme
 	Tex(hero, BAR):SetAllPoints()
+	Grain(hero, BAR, 0)
 	for _, side in ipairs({ "TOP", "BOTTOM" }) do
 		local line = Tex(hero, { C.border[1], C.border[2], C.border[3], 0.8 }, "ARTWORK")
 		line:SetHeight(1)
@@ -2390,7 +2419,7 @@ function Window:CreateCard()
 	card:SetPoint("TOPLEFT", 8, -8)
 	card:SetPoint("TOPRIGHT", -8, -8)
 	card:SetHeight(CARD_H)
-	Backdrop(card, BOX, CARD, C.border)
+	Grain(Backdrop(card, BOX, CARD, C.border), CARD, 3)
 	local size = CARD_H - 16
 	local icon = card:CreateTexture(nil, "ARTWORK")
 	icon:SetSize(size, size)
@@ -2570,7 +2599,7 @@ function Window:CreateNav()
 		nav:SetPoint("TOPLEFT", SIDE_X, -(BAR_H + 6))
 		nav:SetPoint("BOTTOMLEFT", SIDE_X, 6)
 		nav:SetWidth(SIDE_W)
-		Backdrop(nav, BOX, C.panel, C.border)
+		Grain(Backdrop(nav, BOX, C.panel, C.border), C.panel, 3)
 		rim = 2
 	else
 		nav:SetPoint("TOPLEFT", 0, -self.headerH)
@@ -4046,6 +4075,7 @@ function Kit.DressInset(f, C, out)
 		return function() end
 	end, function()
 		local box = Backdrop(f, BOX, C.panel, C.border, out)
+		Grain(box, C.panel, 3)
 		return function(on)
 			box:SetShown(on)
 		end

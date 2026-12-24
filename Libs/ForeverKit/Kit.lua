@@ -6,7 +6,7 @@
 -- which look the menus wear (Kit.Look, Kit.SetLook; the drawing itself is in Settings.lua).
 -- Nothing here reads the game at file scope.
 
-local MAJOR, MINOR = "ForeverKit-1", 50 -- raise on every kit change, so the newest copy wins
+local MAJOR, MINOR = "ForeverKit-1", 51 -- raise on every kit change, so the newest copy wins
 
 local ADDON, ns = ...
 local Kit = LibStub:NewLibrary(MAJOR, MINOR)
@@ -287,8 +287,8 @@ Add("esES", {
 
 -- -------------------------------------------------------------------- the look
 --
--- The menus come in two looks: "night" (Night violet, the default) and "forever" (WoW Forever:
--- the game's own borders, red buttons and gold). One choice counts for every addon of the family.
+-- The menus come in two looks: "forever" (WoW Forever, the default: the game's own borders, red
+-- buttons and gold) and "night" (Night violet). One choice counts for every addon of the family.
 --
 -- Saved variables belong to one addon each, so the choice is written into every addon's saved
 -- settings the kit can reach, as db.menuLook = { look = "forever", at = <time of the choice> }.
@@ -297,7 +297,10 @@ Add("esES", {
 
 local LOOKS = { night = true, forever = true }
 -- Kept on Kit, so a newer copy of the kit takes over what an older one collected.
-Kit.look = Kit.look or { id = "night", at = 0 } -- the look in use, and when it was chosen
+Kit.look = Kit.look or { at = 0 } -- the look in use, and when it was chosen (0: nobody chose yet)
+if Kit.look.at == 0 then
+	Kit.look.id = "forever" -- also over the default of an older copy that loaded first
+end
 Kit.lookDbs = Kit.lookDbs or {} -- functions that return an addon's saved settings
 Kit.lookParts = Kit.lookParts or {} -- { object, fn, a, b }: what redraws itself when the look changes
 

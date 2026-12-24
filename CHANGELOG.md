@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+
+### Changed
+- The settings menu and windows have a new look, in the style of the game's own: metal frame, worn brown panels, red buttons, and your other addons from this family as tabs down the right side. Prefer the old look? Click Menu look at the bottom of any settings page. It changes all of them at once.
+
 ## 1.3.2
 
 ### Fixed
