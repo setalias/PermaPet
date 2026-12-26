@@ -264,6 +264,39 @@ local function TSMPrice(_, itemID)
 	return nil
 end
 
+-- Auctioneer's market value (AucAdvanced.API, also in its community versions). It wants an item
+-- link; an item the game has not loaded yet has none, so its number goes instead, and the answer
+-- may be missing until the next time. Auctioneer does not say how old it is.
+local function AuctioneerPrice(_, itemID)
+	local api = type(_G.AucAdvanced) == "table" and _G.AucAdvanced.API
+	if type(api) ~= "table" then
+		return nil
+	end
+	local _, link = Try(Fn("C_Item", "GetItemInfo") or Global("GetItemInfo"), itemID)
+	local price = Number((Try(api.GetMarketValue, String(link) or itemID)))
+	if not price or price <= 0 then
+		return nil
+	end
+	return price, nil
+end
+
+-- Auction House DataBase's (AHDB) lowest price in its last scan of your faction's auction house,
+-- and how many days old that is. Its price points are { time, lowest, median, listed }.
+local function AHDBPrice(_, itemID)
+	local db = _G.AuctionDB
+	if type(db) ~= "table" or type(db.PlayerHouse) ~= "function" then
+		return nil
+	end
+	local house = Ask(db.PlayerHouse, db)
+	local point = house and Ask(db.LastPrice, db, itemID, house)
+	local price = type(point) == "table" and Number(point[2])
+	if not price or price <= 0 then
+		return nil
+	end
+	local now, seen = Number(Ask(Global("GetServerTime"))), Number(point[1])
+	return price, now and seen and math.max(0, math.floor((now - seen) / 86400)) or nil
+end
+
 -- The auction addons asked for prices, in order: { name, ask, present }.
 Kit.AUCTION_SOURCES = {
 	{ name = "Auctionator", ask = AuctionatorPrice, present = function()
@@ -274,6 +307,12 @@ Kit.AUCTION_SOURCES = {
 	end },
 	{ name = "TradeSkillMaster", ask = TSMPrice, present = function()
 		return type(_G.TSM_API) == "table"
+	end },
+	{ name = "Auctioneer", ask = AuctioneerPrice, present = function()
+		return type(_G.AucAdvanced) == "table" and type(_G.AucAdvanced.API) == "table"
+	end },
+	{ name = "AHDB", ask = AHDBPrice, present = function()
+		return type(_G.AuctionDB) == "table" and type(_G.AuctionDB.LastPrice) == "function"
 	end },
 }
 
@@ -289,8 +328,8 @@ function Kit.AuctionSources()
 end
 
 -- An item's auction price per item and how many days old it is (nil when the addon does not
--- say), from the first installed auction addon that has one: Auctionator, auxForever, then
--- TradeSkillMaster. nil without any of them or a price. caller is the addon's name, as
+-- say), from the first installed auction addon that has one, in the order of
+-- Kit.AUCTION_SOURCES. nil without any of them or a price. caller is the addon's name, as
 -- Auctionator's API asks.
 function Kit.AuctionPrice(caller, itemID)
 	if type(itemID) ~= "number" then
