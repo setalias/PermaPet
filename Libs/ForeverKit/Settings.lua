@@ -3247,7 +3247,8 @@ end
 -- art/<initials>.png by tools/make-icons.py), or nil when the kit has none. Addons use it for
 -- their minimap button, and their TOC IconTexture points at the same file.
 -- GS is FullSend's art under its first name, GetSent, for copies of that version still installed.
-local BADGES = { BN = true, PYB = true, PP = true, TR = true, FS = true, GS = true, GF = true, PET = true, BL = true }
+local BADGES = { BN = true, PYB = true, PP = true, TR = true, FS = true, GS = true, GF = true, PET = true, BL = true,
+	MS = true }
 function Kit.BadgeIcon(key)
 	local initials = Kit.SuiteBadge({ key = key })
 	return BADGES[initials] and (Kit.MEDIA .. "badge_" .. initials) or nil
