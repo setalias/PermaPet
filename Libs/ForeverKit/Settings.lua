@@ -49,7 +49,8 @@
 -- the page; a click on the open one folds its sections away or brings them back. collapsed = true
 -- starts it folded; the window remembers each fold. tag = "beta" (any page) shows a quiet grey word
 -- beside the name in the nav. reset = { { db = fn, defaults = table }, ... }
--- lets one page reset several saved tables.
+-- lets one page reset several saved tables. power.plain = true: the page stays an ordinary entry
+-- among the others, with just the power button beside its name.
 --
 -- Finding things. The search box over the nav looks through every page's rows, headings, buttons
 -- and tables; a click on a result opens its page, scrolls to the row and flashes it. Under the
@@ -1280,13 +1281,15 @@ end
 -- A section heading: small gold capitals (larger and in mixed case in the WoW Forever look), then a
 -- thin gold line that fades out to the right.
 -- aside (optional) is a quiet grey hint beside the heading.
-function Page:Section(label, aside)
+-- shown() (optional): the heading, and its line in the nav, are left out while it returns false.
+function Page:Section(label, aside, shown)
 	local C = theme
 	local fs = Text(self.content, Forever() and 13 or F.section, C.gold)
 	fs:SetText(Forever() and label or label:upper()) -- the game's headings are in mixed case
 	local last = fs -- what the line starts after
+	local hint
 	if aside then
-		local hint = Text(self.content, F.note, C.dim)
+		hint = Text(self.content, F.note, C.dim)
 		hint:SetPoint("BOTTOMLEFT", fs, "BOTTOMRIGHT", 10, 0)
 		hint:SetText(aside)
 		last = hint
@@ -1298,6 +1301,17 @@ function Page:Section(label, aside)
 	self.section = label
 	local item = self:Add({
 		place = function(y)
+			if shown then
+				local on = shown() and true or false
+				fs:SetShown(on)
+				line:SetShown(on)
+				if hint then
+					hint:SetShown(on)
+				end
+				if not on then
+					return y
+				end
+			end
 			local top = first and 2 or 16
 			fs:ClearAllPoints()
 			fs:SetPoint("TOPLEFT", 4, -(y + top))
@@ -1308,7 +1322,7 @@ function Page:Section(label, aside)
 		end,
 	})
 	if self.sections then
-		self.sections[#self.sections + 1] = { label = label, item = item }
+		self.sections[#self.sections + 1] = { label = label, item = item, shown = shown }
 	end
 	self:Index(label, aside, item)
 	return item
@@ -1322,16 +1336,7 @@ function Page:Row(label, note, make, enabled)
 	local C = theme
 	local r = CreateFrame("Frame", nil, self.content)
 	r:SetHeight(ROW_H)
-	local hover = Tex(r, C.row)
-	hover:SetAllPoints()
-	hover:Hide()
-	r:EnableMouse(true)
-	r:SetScript("OnEnter", function()
-		hover:Show()
-	end)
-	r:SetScript("OnLeave", function()
-		hover:Hide()
-	end)
+	r:EnableMouse(true) -- no band under the mouse: it flickered between the row and its controls
 	r.label = Text(r, F.label, C.text)
 	r.label:SetWordWrap(true)
 	r.label:SetText(label)
@@ -1812,6 +1817,22 @@ local function PowerOn(group)
 	return group.power.get() and Unavailable(group) == nil and true or false
 end
 
+-- True for a page that is its own heading in the nav: it has a power button of its own, not a plain one.
+local function Headed(def)
+	return def.power ~= nil and not def.power.plain
+end
+
+-- The sections of a page that show now.
+local function ShownSections(page)
+	local list = {}
+	for _, section in ipairs(page.sections) do
+		if not section.shown or section.shown() then
+			list[#list + 1] = section
+		end
+	end
+	return list
+end
+
 -- The def whose power button rules page def: the page's own, else its group's, else nil.
 function Window:PowerOf(def)
 	if def.power then
@@ -2164,10 +2185,15 @@ function Window:NavButton(nav, def)
 	end
 	Fit()
 	b:SetScript("OnSizeChanged", Fit)
-	local headed = def.power ~= nil -- the page is its own heading
+	local headed = Headed(def)
 	local label = Text(b, headed and F.heading or F.nav, headed and C.gold or C.text)
 	label:SetPoint("LEFT", 18, 0)
 	label:SetText(def.label)
+	if def.power and not headed then
+		label:SetPoint("RIGHT", -POWER_BOX - 8, 0) -- a long name stops before the power button
+		label:SetJustifyH("LEFT")
+		label:SetWordWrap(false)
+	end
 	local after = label -- what the next piece beside the name sits after
 	if type(def.tag) == "string" and def.tag ~= "" then
 		-- A quiet grey word beside the name ("beta").
@@ -2758,7 +2784,7 @@ function Window:LayoutNav()
 		elseif self.folding and group ~= openGroup and group ~= host then
 			it.button:Hide()
 		else
-			local headed = it.def.power ~= nil
+			local headed = Headed(it.def)
 			if headed and y > 4 then
 				y = y + 6 -- a page that is its own heading gets a little room above, like a heading
 			end
@@ -2786,7 +2812,7 @@ function Window:LayoutNav()
 				listed = page
 			end
 			if listed then
-				for _, section in ipairs(listed.sections) do
+				for _, section in ipairs(ShownSections(listed)) do
 					used = used + 1
 					local e = self:OutlineEntry(used)
 					e.page = listed
@@ -3248,7 +3274,7 @@ end
 -- their minimap button, and their TOC IconTexture points at the same file.
 -- GS is FullSend's art under its first name, GetSent, for copies of that version still installed.
 local BADGES = { BN = true, PYB = true, PP = true, TR = true, FS = true, GS = true, GF = true, PET = true, BL = true,
-	MS = true }
+	MS = true, LS = true }
 function Kit.BadgeIcon(key)
 	local initials = Kit.SuiteBadge({ key = key })
 	return BADGES[initials] and (Kit.MEDIA .. "badge_" .. initials) or nil
