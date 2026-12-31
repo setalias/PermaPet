@@ -678,7 +678,8 @@ end
 local function Pages()
 	return {
 		{ group = "PermaPet" }, -- the window's own heading, not shown
-		{ key = "pet", label = L["Companions"], build = BuildPet, aliases = { "companion", "picks", "when" },
+		{ key = "pet", icon = ns.MEDIA .. "page-paw",
+		label = L["Companions"], build = BuildPet, aliases = { "companion", "picks", "when" },
 			power = {
 				get = function()
 					return ns.char.enabled ~= false
@@ -687,11 +688,13 @@ local function Pages()
 					ns.SetEnabled(on)
 				end,
 			} },
-		{ key = "warlock", label = L["Warlock"], tag = L["beta"], build = BuildWarlock, collapsed = true,
+		{ key = "warlock", icon = ns.MEDIA .. "page-flame",
+		label = L["Warlock"], tag = L["beta"], build = BuildWarlock, collapsed = true,
 			power = ClassPower("warlock", "WARLOCK", L["Only for Warlocks."]),
 			reset = Resets("warlock", "warlockDungeon", "warlockIcon"),
 			aliases = { "classpet", "demon", "sacrifice", "dungeons", "warlockicon" } },
-		{ key = "hunter", label = L["Hunter"], tag = L["beta"], build = BuildHunter, collapsed = true,
+		{ key = "hunter", icon = ns.MEDIA .. "page-bow",
+		label = L["Hunter"], tag = L["beta"], build = BuildHunter, collapsed = true,
 			power = ClassPower("hunter", "HUNTER", L["Only for Hunters."]),
 			reset = Resets("hunter", "hunterIcon"), aliases = { "huntericon" } },
 	}
@@ -704,6 +707,7 @@ function Settings.Window()
 	if not win then
 		win = Kit.NewSettings({
 			name = "PermaPetSettings",
+			boxes = true,
 			db = function()
 				return ns.char
 			end,

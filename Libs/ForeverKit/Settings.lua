@@ -19,6 +19,7 @@
 --     search = false,                     -- optional: no search box (it is there by default)
 --     lookPage = "key" or false,          -- optional: where the "Menu look" choice goes (first page)
 --     defaults = DEFAULTS,                -- optional: the saved settings' defaults; adds "Reset page"
+--     boxes = true,                       -- optional: every section's rows sit in a box of their own
 --     onReset = fn(pageKey),              -- optional: settings changed under you (reset or undo): apply them
 --   })
 --
@@ -28,6 +29,7 @@
 -- aliases = { "oldkey" } for keys that used to name a page of their own. "Reset page": a page
 -- with its own db brings its own defaults (and onReset); reset = { db = fn, defaults = table }
 -- names another saved table to reset in; reset = false leaves the button out.
+-- icon = path: the page's own picture, before its name in the nav and in the header card (WoW Forever look).
 --   S:Open(key)  S:Toggle()  S:IsShown()  S:Refresh()  S.pages[key]  S.frame
 --
 -- A page is a list of items stacked top to bottom. Each item has place(y, width), which
@@ -101,7 +103,11 @@ local MAX_HITS = 60
 local BAR_H, CARD_H, SIDE_X, SIDE_W, BODY_X, EDGE_X = 32, 60, 6, 214, 226, 6
 local TAB_SIZE, TAB_TOP = 50, 42 -- a side tab at its largest; where the first one starts
 local POWER_ICON, POWER_BOX = 14, 30 -- a heading's power button: the icon drawn, and the square that takes the click
-local HEAD_ICON = 16 -- an addon's icon beside its heading, in a window that lists several addons
+local ICON_ALPHA = 0.7 -- the pictures in the nav, quieter than the names beside them
+local HEAD_ICON = 18 -- an addon's icon beside its heading, in a window that lists several addons
+local PAGE_ICON, ICON_INSET = 18, 40 -- a page's own picture in the nav; where the names start in a nav with pictures
+local GRID_H, GRID_GAP = 28, 4 -- a tile of page:CheckGrid, and the room between two
+local BOX_GAP = 8 -- a section box: the room it leaves for the page's scroll thumb
 -- Font sizes, close to EllesmereUI's scale (ours read too large).
 local F = { title = 18, subtitle = 11, nav = 12, heading = 12, label = 12, note = 10, section = 10, button = 11 }
 
@@ -1220,14 +1226,60 @@ function Page:Add(item)
 	return item
 end
 
+-- Box i of a page whose sections are boxed, made the first time it is needed. It draws on the
+-- content's own level, so the page's texts stay over it.
+function Page:Box(i)
+	self.boxes = self.boxes or {}
+	local box = self.boxes[i]
+	if not box then
+		local C = theme
+		local info = Forever() and BOX or { bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 }
+		box = Backdrop(self.content, info, { 0, 0, 0, 0.30 }, { C.border[1], C.border[2], C.border[3], 0.55 })
+		self.boxes[i] = box
+	end
+	return box
+end
+
 -- Places every item top to bottom and sizes the scroll content to fit. Each item remembers
 -- where it starts (item.y), for jumps from the search and the nav's section list.
 function Page:Layout()
 	local width = WidthOf(self.content, W - NAV_W - 2 * PAD)
-	local y = 0
+	local y, boxes, from = 0, 0, nil
+	local boxed, headed = self.window.boxes, false
+	-- Draws the box around everything since the last heading, if anything is there.
+	local function Close()
+		if from and y > from then
+			boxes = boxes + 1
+			local box = self:Box(boxes)
+			box:ClearAllPoints()
+			box:SetPoint("TOPLEFT", 0, -from)
+			box:SetPoint("TOPRIGHT", 0, -from)
+			box:SetHeight(y + 4 - from)
+			box:Show()
+			y = y + 4
+		end
+		from = nil
+	end
 	for _, it in ipairs(self.items) do
+		if it.heading and boxed then
+			Close()
+			headed = true
+		end
 		it.y = y
+		local start = y
 		y = it.place(y, width)
+		if it.heading and boxed and y > start then
+			from = y + 2
+			y = from + 4
+		elseif boxed and not headed and not from and not it.buttons and y > start then
+			-- What a page says before its first heading gets a box too; its buttons stand free.
+			from, it.y = start + 2, start + 6
+			y = it.place(from + 4, width)
+		end
+	end
+	Close()
+	for i = boxes + 1, #(self.boxes or {}) do
+		self.boxes[i]:Hide()
 	end
 	self.content:SetHeight(y + 12)
 	if self.UpdateThumb then
@@ -1297,9 +1349,11 @@ function Page:Section(label, aside, shown)
 	local line = Gradient(self.content, "HORIZONTAL", { C.gold[1], C.gold[2], C.gold[3], 0.38 },
 		{ C.gold[1], C.gold[2], C.gold[3], 0 }, "ARTWORK")
 	line:SetHeight(1)
+	line:SetAlpha(self.window.boxes and 0 or 1) -- a box needs no line
 	local first = #self.items == 0
 	self.section = label
 	local item = self:Add({
+		heading = true,
 		place = function(y)
 			if shown then
 				local on = shown() and true or false
@@ -1512,6 +1566,85 @@ function Page:ToggleRow(label, note, items)
 	return item
 end
 
+-- Many checkboxes in little room: tiles in two columns (three on a wide page), each with an optional
+-- picture, a name and its checkbox. A click anywhere on a tile switches it.
+-- items = { { label, icon = path or nil, get = fn() -> on, set = fn(on), note = tooltip text or nil }, ... }
+function Page:CheckGrid(items)
+	local C = theme
+	local tiles = {}
+	for i, def in ipairs(items) do
+		local tile = CreateFrame("Button", nil, self.content)
+		tile:SetHeight(GRID_H)
+		Tex(tile, C.row):SetAllPoints()
+		local hot = tile:CreateTexture(nil, "HIGHLIGHT")
+		hot:SetColorTexture(1, 0.9, 0.7, 0.07)
+		hot:SetAllPoints()
+		tile.check = Checkbox(tile, def.get, function(on)
+			def.set(on)
+			self.window:Refresh()
+		end)
+		tile.check:SetPoint("RIGHT", -6, 0)
+		if def.icon then
+			tile.icon = tile:CreateTexture(nil, "ARTWORK")
+			tile.icon:SetTexture(def.icon)
+			tile.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			tile.icon:SetSize(20, 20)
+			tile.icon:SetPoint("LEFT", 5, 0)
+		end
+		tile.label = Text(tile, F.label, C.text)
+		tile.label:SetPoint("LEFT", def.icon and 32 or 8, 0)
+		tile.label:SetPoint("RIGHT", tile.check, "LEFT", -6, 0)
+		tile.label:SetJustifyH("LEFT")
+		tile.label:SetWordWrap(false)
+		tile.label:SetText(def[1])
+		tile:SetScript("OnClick", function()
+			tile.check:Click()
+		end)
+		if def.note then
+			tile:SetScript("OnEnter", function()
+				GameTooltip:SetOwner(tile, "ANCHOR_TOP")
+				GameTooltip:AddLine(def[1])
+				GameTooltip:AddLine(def.note, 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			tile:SetScript("OnLeave", function()
+				GameTooltip:Hide()
+			end)
+		end
+		self.probes[#self.probes + 1] = def.get
+		tiles[i] = tile
+	end
+	local item = self:Add({
+		tiles = tiles, -- for tests
+		refresh = function()
+			for i, tile in ipairs(tiles) do
+				tile.check.Paint()
+				local on = items[i].get() and true or false
+				tile.label:SetAlpha(on and 1 or 0.6)
+				if tile.icon then
+					tile.icon:SetAlpha(on and 1 or 0.45)
+					tile.icon:SetDesaturated(not on)
+				end
+			end
+		end,
+		place = function(y, width)
+			local columns = width >= 660 and 3 or 2
+			local w = math.floor((width - 16 - GRID_GAP * (columns - 1)) / columns)
+			for i, tile in ipairs(tiles) do
+				local column, row = (i - 1) % columns, math.floor((i - 1) / columns)
+				tile:ClearAllPoints()
+				tile:SetPoint("TOPLEFT", 8 + column * (w + GRID_GAP), -(y + 4 + row * (GRID_H + GRID_GAP)))
+				tile:SetWidth(w)
+			end
+			return y + 4 + math.ceil(#tiles / columns) * (GRID_H + GRID_GAP) + 2
+		end,
+	})
+	for _, def in ipairs(items) do
+		self:Index(def[1], def.note, item)
+	end
+	return item
+end
+
 -- A slider row from min to max in steps; format(value) is the text in its value box.
 function Page:Slider(label, note, min, max, step, get, set, format, enabled)
 	local item = self:Row(label, note, function(r)
@@ -1564,6 +1697,9 @@ function Page:Text(value, size, color)
 	return self:Add({
 		fs = fs,
 		place = function(y, width)
+			if self.window.boxes and (fs:GetText() or "") == "" then
+				return y -- a line with nothing to say leaves no gap in its box
+			end
 			fs:SetWidth(width - 20)
 			fs:ClearAllPoints()
 			fs:SetPoint("TOPLEFT", 10, -(y + 6))
@@ -1747,8 +1883,9 @@ function Page:ItemList(opts)
 				local r = rows[i]
 				r.name:SetWidth(math.max(80, width * 0.5 - 40))
 				r:ClearAllPoints()
-				r:SetPoint("TOPLEFT", 0, -y)
-				r:SetPoint("TOPRIGHT", 0, -y)
+				local side = page.window.boxes and 6 or 0 -- clear of the box's edge
+				r:SetPoint("TOPLEFT", side, -y)
+				r:SetPoint("TOPRIGHT", -side, -y)
 				r:Show()
 				y = y + 30
 			end
@@ -1923,7 +2060,7 @@ function Window:NewPage(def)
 		toggleKeys = {}, scroll = scroll, content = content, window = self, db = def.db or self.db }, Page)
 	scroll:SetScript("OnSizeChanged", function(_, width)
 		if width and width > 0 then
-			content:SetWidth(width)
+			content:SetWidth(width - (self.boxes and BOX_GAP or 0))
 			page:Layout()
 		end
 	end)
@@ -2155,6 +2292,26 @@ function Window.AddThumb(_, page)
 	end)
 end
 
+-- Puts a page's picture on texture t; the frame painted into the game's own icons is cut off.
+local function PageIcon(t, path)
+	t:SetTexture(path)
+	if path:lower():find("^interface\\icons\\") then
+		t:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	else
+		t:SetTexCoord(0, 1, 0, 1)
+	end
+end
+
+-- Where the page names start in the nav: further in when any page has a picture, so they all line up.
+function Window:NavInset()
+	for _, def in ipairs(self.defs) do
+		if def.icon then
+			return ICON_INSET
+		end
+	end
+	return 18
+end
+
 -- One nav button. Window:LayoutNav places it.
 function Window:NavButton(nav, def)
 	local C = theme
@@ -2187,7 +2344,14 @@ function Window:NavButton(nav, def)
 	b:SetScript("OnSizeChanged", Fit)
 	local headed = Headed(def)
 	local label = Text(b, headed and F.heading or F.nav, headed and C.gold or C.text)
-	label:SetPoint("LEFT", 18, 0)
+	label:SetPoint("LEFT", self:NavInset(), 0)
+	local icon
+	if def.icon then
+		icon = b:CreateTexture(nil, "ARTWORK")
+		PageIcon(icon, def.icon)
+		icon:SetSize(PAGE_ICON, PAGE_ICON)
+		icon:SetPoint("LEFT", self:NavInset() - 25, 0)
+	end
 	label:SetText(def.label)
 	if def.power and not headed then
 		label:SetPoint("RIGHT", -POWER_BOX - 8, 0) -- a long name stops before the power button
@@ -2221,6 +2385,10 @@ function Window:NavButton(nav, def)
 		end
 		local c = (on or headed) and C.gold or (off and C.dim or C.text)
 		label:SetTextColor(c[1], c[2], c[3], headed and (off and 0.45 or 1) or (off and 0.6 or 1))
+		if icon then
+			icon:SetAlpha(off and 0.3 or ICON_ALPHA)
+			icon:SetDesaturated(off and true or false)
+		end
 		if chevron then
 			chevron:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], off and 0.5 or 0.9)
 			chevron:SetRotation(self:Folded(def) and math.pi / 2 or 0)
@@ -2457,14 +2625,14 @@ function Window:CreateCard()
 	win.subtitle:SetWordWrap(true)
 	win.subtitle:SetMaxLines(2)
 	local left = 9
-	-- The icon of the addon a page belongs to: a guest's page wears the guest's.
+	-- The page's own picture, or the icon of the addon it belongs to: a guest's page wears the guest's.
 	self.PaintCard = function(def)
 		local key = def and def.guest or self.suite
 		local entry = key and Kit.SuiteEntry(key)
-		local texture = key and Kit.BadgeIcon(key) or entry and entry.icon or nil
+		local texture = def and def.icon or key and Kit.BadgeIcon(key) or entry and entry.icon or nil
 		icon:SetShown(texture ~= nil)
 		if texture then
-			icon:SetTexture(texture)
+			PageIcon(icon, texture)
 		end
 		left = texture and 9 + size + 12 or 12
 	end
@@ -2569,14 +2737,14 @@ function Window:HeadButton(nav, def)
 	Fit()
 	b:SetScript("OnSizeChanged", Fit)
 	local head = { button = b, inset = 18 }
-	local texture = Kit.BadgeIcon(def.group)
+	local texture = Kit.MenuIcon(def.group)
 	if texture then
 		local icon = b:CreateTexture(nil, "ARTWORK")
 		icon:SetTexture(texture)
 		icon:SetSize(HEAD_ICON, HEAD_ICON)
-		icon:SetPoint("LEFT", 16, 0)
+		icon:SetPoint("LEFT", ICON_INSET - 25, 0)
 		head.icon = icon
-		head.inset = 16 + HEAD_ICON + 8
+		head.inset = ICON_INSET
 	end
 	b:SetScript("OnEnter", function()
 		hover:Show()
@@ -2608,7 +2776,7 @@ function Window:PaintHeads()
 			it.heading:SetTextColor(c[1], c[2], c[3])
 			if it.head.icon then
 				local on = not it.group.power or PowerOn(it.group)
-				it.head.icon:SetAlpha(on and 1 or 0.4)
+				it.head.icon:SetAlpha(on and ICON_ALPHA or 0.3)
 				it.head.icon:SetDesaturated(not on)
 			end
 		end
@@ -2693,9 +2861,12 @@ function Window:CreateNav()
 	self:LayoutNav()
 end
 
--- True when the nav lists page's sections: it has several and is long enough to scroll.
+-- True when the nav lists page's sections: it has several, is long enough to scroll, and the first is not
+-- just the page's own name again.
 function Window.HasOutline(_, page)
-	return #page.sections >= 2 and MostScroll(page.scroll, page.content) > 0
+	local first = ShownSections(page)[1]
+	return #page.sections >= 2 and not (first and first.label == page.def.label)
+		and MostScroll(page.scroll, page.content) > 0
 end
 
 -- Entry i of the section list under the open page, made the first time it is needed:
@@ -2710,10 +2881,7 @@ function Window:OutlineEntry(i)
 	b:SetHeight(OUTLINE_H)
 	local tick = Tex(b, C.gold, "ARTWORK")
 	tick:SetSize(2, 10)
-	tick:SetPoint("LEFT", 20, 0)
 	local label = Text(b, F.note + 1, C.dim)
-	label:SetPoint("LEFT", 30, 0)
-	label:SetPoint("RIGHT", -8, 0)
 	label:SetWordWrap(false)
 	e = { button = b, label = label, tick = tick, active = false }
 	-- Dim, brighter under the mouse, bright with a gold tick for the section in view.
@@ -2818,6 +2986,10 @@ function Window:LayoutNav()
 					e.page = listed
 					e.section = section
 					e.label:SetText(section.label)
+					local inset = self:NavInset()
+					e.tick:SetPoint("LEFT", inset + 2, 0)
+					e.label:SetPoint("LEFT", inset + 12, 0)
+					e.label:SetPoint("RIGHT", -8, 0)
 					e.button:ClearAllPoints()
 					e.button:SetPoint("TOPLEFT", 0, -y)
 					e.button:SetPoint("TOPRIGHT", -1, -y)
@@ -3278,6 +3450,14 @@ local BADGES = { BN = true, PYB = true, PP = true, TR = true, FS = true, GS = tr
 function Kit.BadgeIcon(key)
 	local initials = Kit.SuiteBadge({ key = key })
 	return BADGES[initials] and (Kit.MEDIA .. "badge_" .. initials) or nil
+end
+
+-- The same art without its black background (media/cut_<initials>.tga), for an addon listed in another
+-- one's menu. An addon without a cut-out shows its icon as it is.
+local CUTOUTS = { PYB = true, FS = true, LS = true }
+function Kit.MenuIcon(key)
+	local initials = Kit.SuiteBadge({ key = key })
+	return CUTOUTS[initials] and (Kit.MEDIA .. "cut_" .. initials) or Kit.BadgeIcon(key)
 end
 
 -- The registered entry for an addon key, or nil.
@@ -4285,6 +4465,7 @@ function Kit.NewSettings(opts)
 		suite = opts.suite,
 		lookPage = opts.lookPage,
 		noSearch = opts.search == false,
+		boxes = opts.boxes == true,
 		-- The window's own palette: its colors over the kit's, or the kit's.
 		colors = type(opts.colors) == "table" and setmetatable(opts.colors, { __index = BASE }) or BASE,
 		pages = {},
