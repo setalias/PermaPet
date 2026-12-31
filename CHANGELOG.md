@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Settings: the open page's icon in the menu is as bright as its name.
+
 ## 1.5.0
 
 ### Changed

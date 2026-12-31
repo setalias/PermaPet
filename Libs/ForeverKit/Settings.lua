@@ -1584,6 +1584,7 @@ function Page:CheckGrid(items)
 			self.window:Refresh()
 		end)
 		tile.check:SetPoint("RIGHT", -6, 0)
+		tile.check:EnableMouse(false) -- the tile takes the mouse: no flicker between it and its checkbox
 		if def.icon then
 			tile.icon = tile:CreateTexture(nil, "ARTWORK")
 			tile.icon:SetTexture(def.icon)
@@ -1598,19 +1599,25 @@ function Page:CheckGrid(items)
 		tile.label:SetWordWrap(false)
 		tile.label:SetText(def[1])
 		tile:SetScript("OnClick", function()
-			tile.check:Click()
+			if tile.check:IsEnabled() then
+				tile.check:GetScript("OnClick")(tile.check)
+			end
 		end)
-		if def.note then
-			tile:SetScript("OnEnter", function()
+		-- The tooltip: the note, or the whole name when the tile is too narrow to write it.
+		tile:SetScript("OnEnter", function()
+			local cut = tile.label.IsTruncated and tile.label:IsTruncated()
+			if def.note or cut then
 				GameTooltip:SetOwner(tile, "ANCHOR_TOP")
 				GameTooltip:AddLine(def[1])
-				GameTooltip:AddLine(def.note, 1, 1, 1, true)
+				if def.note then
+					GameTooltip:AddLine(def.note, 1, 1, 1, true)
+				end
 				GameTooltip:Show()
-			end)
-			tile:SetScript("OnLeave", function()
-				GameTooltip:Hide()
-			end)
-		end
+			end
+		end)
+		tile:SetScript("OnLeave", function()
+			GameTooltip:Hide()
+		end)
 		self.probes[#self.probes + 1] = def.get
 		tiles[i] = tile
 	end
@@ -2386,7 +2393,7 @@ function Window:NavButton(nav, def)
 		local c = (on or headed) and C.gold or (off and C.dim or C.text)
 		label:SetTextColor(c[1], c[2], c[3], headed and (off and 0.45 or 1) or (off and 0.6 or 1))
 		if icon then
-			icon:SetAlpha(off and 0.3 or ICON_ALPHA)
+			icon:SetAlpha(off and 0.3 or (on and 1 or ICON_ALPHA)) -- the open page's is as bright as its name
 			icon:SetDesaturated(off and true or false)
 		end
 		if chevron then
@@ -2861,12 +2868,19 @@ function Window:CreateNav()
 	self:LayoutNav()
 end
 
--- True when the nav lists page's sections: it has several, is long enough to scroll, and the first is not
--- just the page's own name again.
+-- True when the nav lists page's sections: it has several and is long enough to scroll.
 function Window.HasOutline(_, page)
-	local first = ShownSections(page)[1]
-	return #page.sections >= 2 and not (first and first.label == page.def.label)
-		and MostScroll(page.scroll, page.content) > 0
+	return #page.sections >= 2 and MostScroll(page.scroll, page.content) > 0
+end
+
+-- The sections the nav lists under page: the ones that show, without a first one that only says the
+-- page's own name again (the same words twice in a row).
+local function ListedSections(page)
+	local list = ShownSections(page)
+	if list[1] and list[1].label == page.def.label then
+		table.remove(list, 1)
+	end
+	return list
 end
 
 -- Entry i of the section list under the open page, made the first time it is needed:
@@ -2980,7 +2994,7 @@ function Window:LayoutNav()
 				listed = page
 			end
 			if listed then
-				for _, section in ipairs(ShownSections(listed)) do
+				for _, section in ipairs(ListedSections(listed)) do
 					used = used + 1
 					local e = self:OutlineEntry(used)
 					e.page = listed
