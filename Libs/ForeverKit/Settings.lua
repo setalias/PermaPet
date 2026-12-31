@@ -104,6 +104,7 @@ local BAR_H, CARD_H, SIDE_X, SIDE_W, BODY_X, EDGE_X = 32, 60, 6, 214, 226, 6
 local TAB_SIZE, TAB_TOP = 50, 42 -- a side tab at its largest; where the first one starts
 local POWER_ICON, POWER_BOX = 14, 30 -- a heading's power button: the icon drawn, and the square that takes the click
 local ICON_ALPHA = 0.7 -- the pictures in the nav, quieter than the names beside them
+local AWAY_ALPHA, AWAY_ICON = 0.4, 0.25 -- names and pictures of the other addons while a guest's page is open
 local HEAD_ICON = 18 -- an addon's icon beside its heading, in a window that lists several addons
 local PAGE_ICON, ICON_INSET = 18, 40 -- a page's own picture in the nav; where the names start in a nav with pictures
 local GRID_H, GRID_GAP = 28, 4 -- a tile of page:CheckGrid, and the room between two
@@ -2390,11 +2391,14 @@ function Window:NavButton(nav, def)
 		if card then
 			card:SetShown(on)
 		end
-		local c = (on or headed) and C.gold or (off and C.dim or C.text)
-		label:SetTextColor(c[1], c[2], c[3], headed and (off and 0.45 or 1) or (off and 0.6 or 1))
+		-- With a guest addon's page open, the pages of the others step back: grey and faint.
+		local away = self:Outside(def)
+		local c = (on or headed) and C.gold or ((off or away) and C.dim or C.text)
+		label:SetTextColor(c[1], c[2], c[3], away and AWAY_ALPHA or headed and (off and 0.45 or 1) or (off and 0.6 or 1))
 		if icon then
-			icon:SetAlpha(off and 0.3 or (on and 1 or ICON_ALPHA)) -- the open page's is as bright as its name
-			icon:SetDesaturated(off and true or false)
+			-- The open page's is as bright as its name.
+			icon:SetAlpha(away and AWAY_ICON or off and 0.3 or (on and 1 or ICON_ALPHA))
+			icon:SetDesaturated((off or away) and true or false)
 		end
 		if chevron then
 			chevron:SetVertexColor(C.dim[1], C.dim[2], C.dim[3], off and 0.5 or 0.9)
@@ -2729,6 +2733,18 @@ function Window:OpenGroup()
 	return def and self:GroupOf(def) or nil
 end
 
+-- True while the open page belongs to a guest addon (PackYerBags in BagsNasty's window).
+function Window:InGuest()
+	local def = self.folding and self.current and self:PageDef(self.current)
+	return def and def.guest ~= nil or false
+end
+
+-- True for a page that is not part of the guest addon whose page is open: the nav shows it stepped back,
+-- so that it is plain which addon's pages you are in.
+function Window:Outside(def)
+	return self:InGuest() and self:GroupOf(def) ~= self:OpenGroup()
+end
+
 -- A group heading as a menu item of its own (a window that lists several addons): the addon's
 -- icon, its name, and a click that opens its first page. Returns { button, icon, inset }.
 function Window:HeadButton(nav, def)
@@ -2777,14 +2793,18 @@ function Window:PaintHeads()
 	end
 	local C = theme
 	local open = self:OpenGroup()
+	local guest = self:InGuest()
 	for _, it in ipairs(self.navItems or {}) do
 		if it.head then
 			local c = it.group == open and C.gold or C.text
 			it.heading:SetTextColor(c[1], c[2], c[3])
+			local on = not it.group.power or PowerOn(it.group)
+			-- With a guest addon's page open, its heading leads and the other addons' step back.
+			local away = guest and it.group ~= open
+			it.heading:SetAlpha(away and AWAY_ALPHA or on and 1 or 0.45)
 			if it.head.icon then
-				local on = not it.group.power or PowerOn(it.group)
-				it.head.icon:SetAlpha(on and ICON_ALPHA or 0.3)
-				it.head.icon:SetDesaturated(not on)
+				it.head.icon:SetAlpha(away and AWAY_ICON or on and (it.group == open and guest and 1 or ICON_ALPHA) or 0.3)
+				it.head.icon:SetDesaturated(away or not on)
 			end
 		end
 	end
