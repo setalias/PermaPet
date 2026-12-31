@@ -700,12 +700,14 @@ test("A heading page left unfolded is not built before the window's body exists"
 	ns.char.navFolded = { hunter = false, warlock = false }
 	ns.Settings.Open("pet")
 	local win = ns.Settings.Window()
+	-- The menu lists pages only (no sections under a heading page), so a page is built when it is opened.
+	eq(win.outlineUsed, 0, "no sections listed under the heading pages")
 	for _, key in ipairs({ "warlock", "hunter" }) do
+		win:Select(key)
 		local page = win.pages[key]
-		assert(page, key .. " listed in the nav")
+		assert(page, key .. " page built when opened")
 		eq(rawget(page.scroll, "mockParent"), win.frame.body, key .. " page sits in the body")
 	end
-	win:Select("hunter")
 	eq(ns.lastError, nil)
 end)
 
